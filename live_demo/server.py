@@ -211,6 +211,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send({"ok": True})
         elif u.path == "/game":
             self.send((HERE / "game.html").read_bytes(), "text/html; charset=utf-8")
+        elif u.path == "/stand":
+            self.send((HERE / "stand.html").read_bytes(), "text/html; charset=utf-8")
         elif u.path == "/game3d":
             self.send((HERE / "game3d.html").read_bytes(), "text/html; charset=utf-8")
         elif u.path == "/3d":

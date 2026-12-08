@@ -75,6 +75,9 @@ x = (W/2) * ((FR+BR) - (FL+BL)) / total, y = (L/2) * ((FL+FR) - (BL+BR)) / total
   weight into green targets, hold to score, 60 s round, pauses when you step off (stories 1, 8).
 - `live_demo/game3d.html` — 3D version at http://localhost:8765/game3d (three.js from CDN, needs
   internet): the board tilts with your lean, a ball rolls, collect gems. Arrow keys = test.
+- `live_demo/stand.html` — 3D model of the real board at http://localhost:8765/stand with WHERE TO
+  STAND in cm: foot centres 28.5 and 45.5 cm from the left edge (17 cm apart, parallel), heels 7 cm
+  from the back edge. Use this same stance for every balance test.
 - `live_demo/cal.json` — only the board size (cell centre distances in mm).
 - `live_demo/board3d.html` — 3D view (out of scope, not developed further).
 - `Documentation/wiring_guide.html` — step-by-step breadboard picture. NOTE: its pin numbers are the

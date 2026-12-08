@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Board 3D model + where to stand (cm)</title>
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:#eef1f4; font-family:system-ui,sans-serif; color:#1d2630; }
+  canvas { display:block; }
+  .panel { position:fixed; top:12px; left:12px; max-width:300px; background:rgba(255,255,255,.93); border-radius:12px; padding:12px 16px; box-shadow:0 4px 18px rgba(0,0,0,.12); font-size:13px; line-height:1.4; }
+  .panel h2 { margin:0 0 6px; font-size:17px; }
+  .panel b { color:#0b6b52; }
+  .bar { position:fixed; bottom:14px; left:12px; display:flex; gap:8px; }
+  button { font:inherit; font-weight:700; min-height:40px; padding:0 16px; border:0; border-radius:9px; background:#1d2630; color:#fff; cursor:pointer; }
+  button.off { background:#c9d1d9; color:#1d2630; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div class="panel">
+  <h2>Where to stand</h2>
+  Board 74 × 37 cm. Load cells 64 cm apart (left–right), 23 cm (front–back).<br>
+  Measure from the <b>LEFT edge</b> and the <b>BACK edge</b>:<br>
+  • Left foot centre: <b>28.5 cm</b> from left edge<br>
+  • Right foot centre: <b>45.5 cm</b> from left edge<br>
+  • Feet parallel, <b>17 cm</b> apart (centre to centre)<br>
+  • Heels on the line <b>7 cm</b> from the back edge<br>
+  • Board middle: 37 cm from left, 18.5 cm from back<br>
+  Tip: put tape on the board along the green boxes.
+</div>
+<div class="bar">
+  <button id="v3d">3D view</button>
+  <button id="vtop" class="off">Top view</button>
+  <button id="vunder" class="off">From below</button>
+</div>
+
+<script type="module">
+// Real board model. Units = cm. x = left -> right, z = front (-) -> back (+). Board middle = (0,0).
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const BW = 74, BD = 37, T = 1.8;            // board width, depth, thickness (cm)
+const CW = 64, CD = 23;                     // distance between load-cell centres
+const FOOT_GAP = 17, HEEL_FROM_BACK = 7;    // stance: foot centres 17 cm apart, heels 7 cm from back edge
+const FOOT_L = 26, FOOT_W = 10;             // average adult foot (size ~41)
+const LIFT = 4;                             // board sits 4 cm above the floor (cells + feet)
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xeef1f4);
+const camera = new THREE.PerspectiveCamera(40, 1, 1, 2000);
+const controls = new OrbitControls(camera, renderer.domElement); controls.target.set(0, LIFT, 0);
+function resize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.3));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-60, 120, 80); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70 });
+scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: 0xdfe4ea }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+// ---- helpers ----
+const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .7, ...o });
+function box(w, h, d, m, x, y, z) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; scene.add(b); return b; }
+function text(str, x, y, z, size = 3, color = '#1d2630', bg = 'rgba(255,255,255,.85)') {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128; const g = c.getContext('2d');
+  g.font = 'bold 64px system-ui'; const w = g.measureText(str).width + 40;
+  g.fillStyle = bg; g.beginPath(); g.roundRect(256 - w / 2, 14, w, 100, 24); g.fill();
+  g.fillStyle = color; g.textAlign = 'center'; g.fillText(str, 256, 88);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+  s.scale.set(size * 4, size, 1); s.position.set(x, y, z); s.renderOrder = 10; scene.add(s); return s;
+}
+function line(pts, color = 0x1d2630) {
+  const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(...p))), new THREE.LineBasicMaterial({ color, depthTest: false }));
+  l.renderOrder = 9; scene.add(l); return l;
+}
+// dimension line from a to b (on the board top) with ticks and a cm label
+function dim(a, b, label, color = 0x1d2630) {
+  const y = LIFT + T + 0.3;
+  line([[a[0], y, a[1]], [b[0], y, b[1]]], color);
+  const dx = b[0] - a[0], dz = b[1] - a[1], n = Math.hypot(dx, dz), px = -dz / n * 1.5, pz = dx / n * 1.5;
+  for (const p of [a, b]) line([[p[0] - px, y, p[1] - pz], [p[0] + px, y, p[1] + pz]], color);
+  text(label, (a[0] + b[0]) / 2, y + 2, (a[1] + b[1]) / 2, 2.6);
+}
+
+// ---- board (wood) ----
+function wood() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d');
+  g.fillStyle = '#d9b07a'; g.fillRect(0, 0, 1024, 512);
+  for (let k = 0; k < 90; k++) { g.strokeStyle = `rgba(120,70,30,${.05 + Math.random() * .1})`; g.lineWidth = 1 + Math.random() * 2;
+    const y = Math.random() * 512; g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= 1024; x += 64) g.lineTo(x, y + Math.sin(x / 80 + k) * 4); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const plank = box(BW, T, BD, mat(0xffffff, { map: wood() }), 0, LIFT + T / 2, 0);
+
+// ---- 4 load cells under the corners (team numbers) ----
+const cells = [['FL · cell 2 · D26', -1, -1], ['FR · cell 3 · D27', 1, -1], ['BL · cell 1 · D18', -1, 1], ['BR · cell 4 · D25', 1, 1]];
+const cellLabels = [];
+for (const [name, sx, sz] of cells) {
+  const x = sx * CW / 2, z = sz * CD / 2;
+  box(3.4, 0.8, 3.4, mat(0xb9c0c7, { metalness: .8, roughness: .3 }), x, LIFT - 0.4, z);      // 50 kg cell
+  box(5, LIFT - 0.8, 5, mat(0x2f6fd6), x, (LIFT - 0.8) / 2, z);                               // holder / foot
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.2, 32), new THREE.MeshBasicMaterial({ color: 0x2f6fd6 }));
+  ring.rotation.x = -Math.PI / 2; ring.position.set(x, LIFT + T + 0.05, z); scene.add(ring);       // mark of the cell on top
+  cellLabels.push(text(name, x, LIFT + T + 6, z + sz * 5, 2.4, '#fff', 'rgba(47,111,214,.92)'));
+}
+
+// ---- where to stand: tape boxes + foot shapes ----
+function footprint(mirror) {   // right-foot print drawn on a canvas (heel at bottom, toes at top)
+  const c = document.createElement('canvas'); c.width = 200; c.height = 520; const g = c.getContext('2d');
+  if (mirror) { g.translate(200, 0); g.scale(-1, 1); }      // left foot = mirror of right foot
+  g.fillStyle = 'rgba(16,150,112,.85)';
+  g.beginPath(); g.ellipse(95, 430, 62, 80, 0, 0, 7); g.fill();               // heel
+  g.beginPath(); g.ellipse(112, 300, 52, 90, 0.12, 0, 7); g.fill();           // arch (outer side)
+  g.beginPath(); g.ellipse(100, 175, 88, 72, 0.15, 0, 7); g.fill();           // ball of the foot
+  [[52, 75, 30], [95, 62, 20], [128, 70, 17], [155, 85, 15], [175, 105, 13]]  // 5 toes
+    .forEach(([x, y, r]) => { g.beginPath(); g.ellipse(x, y, r, r * 1.2, 0, 0, 7); g.fill(); });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const heelZ = BD / 2 - HEEL_FROM_BACK;        // heel line (back edge is +BD/2)
+for (const side of [-1, 1]) {
+  const cx = side * FOOT_GAP / 2, y = LIFT + T + 0.1, z0 = heelZ + 1, z1 = heelZ - FOOT_L - 1;
+  line([[cx - 6, y, z0], [cx + 6, y, z0], [cx + 6, y, z1], [cx - 6, y, z1], [cx - 6, y, z0]], 0x0b9d74);   // tape box 12 x 28 cm
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(FOOT_W, FOOT_L),
+    new THREE.MeshBasicMaterial({ map: footprint(side < 0), transparent: true, depthWrite: false }));
+  f.rotation.x = -Math.PI / 2; f.position.set(cx, LIFT + T + 0.08, heelZ - FOOT_L / 2);
+  scene.add(f);
+}
+text('LEFT FOOT', -FOOT_GAP / 2, LIFT + T + 3, heelZ - FOOT_L / 2, 2.2, '#fff', 'rgba(11,157,116,.9)');
+text('RIGHT FOOT', FOOT_GAP / 2, LIFT + T + 3, heelZ - FOOT_L / 2, 2.2, '#fff', 'rgba(11,157,116,.9)');
+// board middle cross
+line([[-3, LIFT + T + 0.2, 0], [3, LIFT + T + 0.2, 0]], 0xd23c3c); line([[0, LIFT + T + 0.2, -3], [0, LIFT + T + 0.2, 3]], 0xd23c3c);
+
+// ---- dimensions (cm) ----
+dim([-BW / 2, -BD / 2 - 5], [BW / 2, -BD / 2 - 5], '74 cm');
+dim([BW / 2 + 5, -BD / 2], [BW / 2 + 5, BD / 2], '37 cm');
+dim([-CW / 2, BD / 2 + 4], [CW / 2, BD / 2 + 4], 'cells 64 cm', 0x2f6fd6);
+dim([-BW / 2 - 5, -CD / 2], [-BW / 2 - 5, CD / 2], 'cells 23 cm', 0x2f6fd6);
+dim([-BW / 2, -BD / 2 + 3], [-FOOT_GAP / 2, -BD / 2 + 3], '28.5 cm', 0x0b6b52);
+dim([-BW / 2, -BD / 2 + 9], [FOOT_GAP / 2, -BD / 2 + 9], '45.5 cm', 0x0b6b52);
+dim([-FOOT_GAP / 2, heelZ - FOOT_L - 2], [FOOT_GAP / 2, heelZ - FOOT_L - 2], '17 cm', 0x0b6b52);
+dim([FOOT_GAP / 2 + 9, heelZ], [FOOT_GAP / 2 + 9, BD / 2], '7 cm', 0x0b6b52);
+text('FRONT', 0, LIFT + T + 3, -BD / 2 - 12, 3.2, '#fff', 'rgba(29,38,48,.9)');
+text('BACK', 0, LIFT + T + 3, BD / 2 + 11, 3.2, '#fff', 'rgba(29,38,48,.9)');
+
+// board is see-through only in the "from below" view (so the marks on top draw correctly)
+function seeThrough(on) { plank.material.transparent = on; plank.material.opacity = on ? .35 : 1; plank.material.needsUpdate = true; }
+// ---- views ----
+const views = {
+  v3d:    () => { controls.target.set(-14, LIFT, -12); camera.position.set(-60, 80, 100); seeThrough(false); floor.visible = true; },
+  vtop:   () => { controls.target.set(-14, LIFT, -6); camera.position.set(-14, 150, -5.99); seeThrough(false); floor.visible = true; },
+  vunder: () => { controls.target.set(0, LIFT, 0); camera.position.set(-50, -45, 70); seeThrough(true); floor.visible = false; },
+};
+for (const id in views) document.getElementById(id).onclick = () => {
+  for (const k in views) document.getElementById(k).classList.toggle('off', k !== id);
+  views[id](); controls.update();
+};
+views.v3d(); controls.update();
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+</script>
+</body>
+</html>
