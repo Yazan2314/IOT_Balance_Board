@@ -29,3 +29,13 @@ Key features include real-time CoP tracking, offline data logging with automatic
 
 This project is part of ICST - The Interdisciplinary Center for Smart Technologies, Taub Faculty of Computer Science, Technion
 https://icst.cs.technion.ac.il/
+
+## Try it now (current state)
+1. Upload `ESP32/cell_test/cell_test.ino` to the ESP32 (board "ESP32 Dev Module").
+2. Install Python 3 and `pip install pyserial`.
+3. With **nobody on the board**, run `python live_demo/server.py` (no board: add `--fake`).
+4. Open http://localhost:8765 (numbers), http://localhost:8765/game (2D game),
+   http://localhost:8765/game3d (3D game).
+
+Wiring (confirmed): FL = cell 2 -> D26, FR = cell 3 -> D27, BL = cell 1 -> D18, BR = cell 4 -> D25,
+all HX711 SCK -> D19, HX711 VCC -> 3V3. Full notes for the team: [CLAUDE.md](CLAUDE.md).

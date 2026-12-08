@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Balance Surface 3D</title>
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:#0b1320; color:#f3f7fb; font-family:system-ui,sans-serif; }
+  canvas { display:block; }
+  .hud { position:fixed; top:12px; left:16px; right:16px; display:flex; gap:24px; align-items:baseline; flex-wrap:wrap; pointer-events:none; text-shadow:0 2px 8px rgba(0,0,0,.6); }
+  .big { font-size:2.4rem; font-weight:800; font-variant-numeric:tabular-nums; }
+  .k { color:#b9c7d6; }
+  .bar { position:fixed; bottom:14px; left:16px; right:16px; display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  button { font:inherit; font-weight:700; min-height:44px; padding:0 18px; border:0; border-radius:10px; background:#ffcf5a; color:#2a1c00; cursor:pointer; }
+  button.ghost { background:rgba(255,255,255,.12); color:#fff; }
+  label { color:#d5e0ea; display:flex; gap:8px; align-items:center; text-shadow:0 1px 4px #000; }
+  .over { position:fixed; inset:0; display:none; align-items:center; justify-content:center; text-align:center; background:rgba(8,14,24,.6); backdrop-filter:blur(3px); }
+  .over.on { display:flex; }
+  .over h1 { font-size:clamp(2rem,6vw,3.6rem); margin:0 0 8px; }
+  .over p { color:#c8d4e0; font-size:1.2rem; margin:0 0 18px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div class="hud">
+  <div><span class="big" id="score">0</span> <span class="k">gems</span></div>
+  <div><span class="big" id="time">60</span> <span class="k">seconds</span></div>
+  <div><span class="big" id="lr">—</span> <span class="k">left / right</span></div>
+  <div class="k" id="src">connecting…</div>
+</div>
+<div class="bar">
+  <button id="start">Start (60 s)</button>
+  <label>Sensitivity <input id="gain" type="range" min="1" max="4" step="0.5" value="2"></label>
+  <label>Ball speed <input id="speed" type="range" min="0.5" max="2" step="0.25" value="1"></label>
+  <a href="/game"><button class="ghost">2D game</button></a>
+  <a href="/"><button class="ghost">Numbers page</button></a>
+</div>
+<div class="over" id="pause"><div><h1>Paused</h1><p>Step back on the board to continue.</p></div></div>
+<div class="over" id="end"><div><h1 id="endT">Well done!</h1><p id="endP"></p><button id="again">Play again</button></div></div>
+
+<script type="module">
+// How it works: the server gives the centre of pressure (CoP). We turn it into a lean
+// of -1..+1 (x = left/right, y = back/front). The 3D board tilts with the lean and the
+// ball rolls downhill (simple physics). Roll the ball into the gems to score.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+const $ = id => document.getElementById(id);
+
+// ---------- renderer, scene, camera ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; // shiny reflections
+scene.background = skyTexture();
+scene.fog = new THREE.Fog(0x9fc4e8, 18, 45);
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+camera.position.set(0, 7.5, 8.5);          // behind the board (back side), looking at the front
+camera.lookAt(0, 0, -0.6);
+function resize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+// ---------- lights ----------
+scene.add(new THREE.HemisphereLight(0xdfefff, 0x3a2f25, 0.9));
+const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
+sun.position.set(-5, 10, 6); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7 });
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+
+// ---------- textures made in code (no image files needed) ----------
+function skyTexture() {
+  const c = document.createElement('canvas'); c.width = 2; c.height = 256;
+  const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, '#3a6fb0'); gr.addColorStop(0.55, '#9fc4e8'); gr.addColorStop(1, '#f6d9b0');
+  g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function woodTexture() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+  const g = c.getContext('2d');
+  for (let i = 0; i < 8; i++) {                       // 8 planks with grain lines
+    const y = i * 64, base = 150 + Math.random() * 30;
+    g.fillStyle = `rgb(${base + 40},${base - 10},${base - 70})`; g.fillRect(0, y, 1024, 64);
+    for (let k = 0; k < 40; k++) {
+      g.strokeStyle = `rgba(80,45,20,${0.05 + Math.random() * 0.12})`; g.lineWidth = 1 + Math.random() * 2;
+      g.beginPath(); const yy = y + Math.random() * 64; g.moveTo(0, yy);
+      for (let x = 0; x <= 1024; x += 64) g.lineTo(x, yy + Math.sin(x / 90 + k) * 3);
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(40,20,5,.5)'; g.fillRect(0, y + 62, 1024, 2);   // gap between planks
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
+// ---------- the board (same shape as the real one: about 2 : 1) ----------
+const BW = 8, BD = 4.2;                      // inner size of the play area
+const board = new THREE.Group(); scene.add(board);
+const top = new THREE.Mesh(new THREE.BoxGeometry(BW, 0.3, BD),
+  new THREE.MeshStandardMaterial({ map: woodTexture(), roughness: 0.55 }));
+top.position.y = -0.15; top.receiveShadow = true; board.add(top);
+const rimMat = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.4, metalness: 0.1 });
+for (const [w, d, x, z] of [[BW + 0.6, 0.3, 0, -BD / 2 - 0.15], [BW + 0.6, 0.3, 0, BD / 2 + 0.15],
+                            [0.3, BD, -BW / 2 - 0.15, 0], [0.3, BD, BW / 2 + 0.15, 0]]) {
+  const r = new THREE.Mesh(new THREE.BoxGeometry(w, 0.45, d), rimMat);
+  r.position.set(x, 0.0, z); r.castShadow = r.receiveShadow = true; board.add(r);
+}
+// "FRONT" sign on the far edge
+{ const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.font = 'bold 44px system-ui'; g.textAlign = 'center'; g.fillText('FRONT', 128, 48);
+  const s = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true }));
+  s.position.set(0, 0.24, -BD / 2 - 0.16); s.rotation.x = -Math.PI / 2; board.add(s); }
+
+// floating rock under the board + small islands far away (just for looks)
+const rockMat = new THREE.MeshStandardMaterial({ color: 0x6b5b4b, roughness: 1, flatShading: true });
+const rock = new THREE.Mesh(new THREE.ConeGeometry(3.4, 4, 7), rockMat);
+rock.rotation.x = Math.PI; rock.position.y = -3.6; rock.scale.set(1.4, 1, 0.8); rock.castShadow = true; scene.add(rock);
+for (let i = 0; i < 9; i++) {
+  const a = (i / 9) * Math.PI * 2, r = 16 + Math.random() * 8;
+  const isl = new THREE.Group();
+  const grass = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.35, 8), new THREE.MeshStandardMaterial({ color: 0x5fa557, flatShading: true }));
+  const under = new THREE.Mesh(new THREE.ConeGeometry(1.2, 2, 8), rockMat); under.rotation.x = Math.PI; under.position.y = -1.15;
+  isl.add(grass, under); isl.position.set(Math.cos(a) * r, -7 + Math.random() * 3, -Math.abs(Math.sin(a)) * r - 4);
+  isl.scale.setScalar(0.7 + Math.random()); scene.add(isl);
+}
+
+// ---------- ball ----------
+const R = 0.32;
+const ball = new THREE.Mesh(new THREE.SphereGeometry(R, 48, 32),
+  new THREE.MeshPhysicalMaterial({ color: 0xff8a2a, roughness: 0.15, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.05 }));
+ball.castShadow = true; board.add(ball);
+const pos = new THREE.Vector2(0, 0), vel = new THREE.Vector2(0, 0);   // on the board: x = right, y = toward back
+
+// ---------- gem (target) + sparkle burst ----------
+const gem = new THREE.Group(); board.add(gem);
+const gemMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.32),
+  new THREE.MeshPhysicalMaterial({ color: 0x35f0c0, emissive: 0x0f8a6a, emissiveIntensity: 1.2, roughness: 0.05, metalness: 0.1, transmission: 0.3, thickness: 0.5 }));
+gemMesh.castShadow = true; gem.add(gemMesh);
+const glow = new THREE.PointLight(0x35f0c0, 6, 3); glow.position.y = 0.3; gem.add(glow);
+const ring = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.55, 48), new THREE.MeshBasicMaterial({ color: 0x35f0c0, transparent: true, opacity: 0.6, side: THREE.DoubleSide }));
+ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; gem.add(ring);
+
+const sparks = [];
+function burst(x, z) {
+  for (let i = 0; i < 26; i++) {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), new THREE.MeshBasicMaterial({ color: i % 2 ? 0x35f0c0 : 0xffe27a, transparent: true }));
+    s.position.set(x, 0.4, z);
+    s.userData.v = new THREE.Vector3((Math.random() - .5) * 5, 2 + Math.random() * 4, (Math.random() - .5) * 5);
+    s.userData.life = 1; board.add(s); sparks.push(s);
+  }
+}
+
+// ---------- game state ----------
+const game = { running: false, score: 0, left: 60 };
+let lean = { x: 0, y: 0 }, target = { x: 0, y: 0 }, onBoard = false, keys = {};
+
+function placeGem() {
+  // new gem somewhere on the board, not too close to the ball; further out as the score grows
+  const reach = Math.min(0.45 + game.score * 0.04, 0.9);
+  let x, z;
+  do { x = (Math.random() * 2 - 1) * (BW / 2 - 0.6) * reach; z = (Math.random() * 2 - 1) * (BD / 2 - 0.5) * reach; }
+  while (Math.hypot(x - pos.x, z - pos.y) < 1.5);
+  gem.position.set(x, 0.45, z);
+}
+function start() {
+  Object.assign(game, { running: true, score: 0, left: 60 });
+  pos.set(0, 0); vel.set(0, 0); placeGem(); $('end').classList.remove('on');
+}
+$('start').onclick = start; $('again').onclick = start;
+addEventListener('keydown', e => keys[e.key] = true);   // arrow keys = test without the board
+addEventListener('keyup', e => keys[e.key] = false);
+
+// ---------- read the board ----------
+async function poll() {
+  try {
+    const d = await (await fetch('/data')).json();
+    onBoard = d.on_board;
+    $('src').textContent = d.fake ? 'FAKE data' : (d.age < 2 ? 'live from board' : 'no data from board');
+    $('lr').textContent = d.left_pct == null ? '—' : `${d.left_pct.toFixed(0)} / ${(100 - d.left_pct).toFixed(0)}`;
+    const g = +$('gain').value;
+    if (d.cop) target = {
+      x: Math.max(-1, Math.min(1, d.cop[0] / (d.cfg.width_mm / 2) * g)),
+      y: Math.max(-1, Math.min(1, d.cop[1] / (d.cfg.length_mm / 2) * g)) };
+    else target = { x: 0, y: 0 };
+  } catch (e) { $('src').textContent = 'server stopped'; }
+}
+setInterval(poll, 100);
+
+// ---------- main loop ----------
+const MAX_TILT = 0.2;                         // radians (~11 degrees) at full lean
+const clock = new THREE.Clock();
+function frame() {
+  const dt = Math.min(0.05, clock.getDelta()), t = clock.elapsedTime;
+  const useKeys = keys.ArrowLeft || keys.ArrowRight || keys.ArrowUp || keys.ArrowDown;
+  const want = useKeys ? { x: (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), y: (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0) } : target;
+  const active = onBoard || useKeys;
+  // light smoothing of the lean (removes jitter)
+  lean.x += (want.x - lean.x) * Math.min(1, dt * 6);
+  lean.y += (want.y - lean.y) * Math.min(1, dt * 6);
+
+  // tilt the board: lean right -> right side down, lean front -> front side down
+  board.rotation.z = -lean.x * MAX_TILT;
+  board.rotation.x = -lean.y * MAX_TILT;
+
+  const paused = game.running && !active;
+  $('pause').classList.toggle('on', paused);
+  if (game.running && !paused) {
+    // ball physics: gravity pulls it downhill, a little friction slows it
+    const g = 9.8 * +$('speed').value;
+    vel.x += g * Math.sin(lean.x * MAX_TILT) * dt;
+    vel.y += -g * Math.sin(lean.y * MAX_TILT) * dt;   // front = -z on the board
+    vel.multiplyScalar(Math.pow(0.35, dt));
+    pos.addScaledVector(vel, dt);
+    // bounce on the wooden rim
+    const mx = BW / 2 - R, mz = BD / 2 - R;
+    if (Math.abs(pos.x) > mx) { pos.x = Math.sign(pos.x) * mx; vel.x *= -0.45; }
+    if (Math.abs(pos.y) > mz) { pos.y = Math.sign(pos.y) * mz; vel.y *= -0.45; }
+    // roll the ball (rotate around the axis perpendicular to its motion)
+    const step = vel.length() * dt;
+    if (step > 0) ball.rotateOnWorldAxis(new THREE.Vector3(vel.y, 0, -vel.x).normalize(), step / R);
+    // reached the gem?
+    if (Math.hypot(pos.x - gem.position.x, pos.y - gem.position.z) < R + 0.35) {
+      game.score++; burst(gem.position.x, gem.position.z); placeGem();
+    }
+    game.left -= dt;
+    if (game.left <= 0) {
+      game.running = false; game.left = 0;
+      $('endT').textContent = game.score >= 12 ? 'Great balance!' : 'Well done!';
+      $('endP').textContent = `You collected ${game.score} gems in 60 seconds.`;
+      $('end').classList.add('on');
+    }
+  }
+  ball.position.set(pos.x, R, pos.y);
+  gem.visible = game.running;
+  gemMesh.rotation.y = t * 2; gemMesh.position.y = Math.sin(t * 3) * 0.08;
+  ring.scale.setScalar(1 + Math.sin(t * 4) * 0.12);
+  for (let i = sparks.length - 1; i >= 0; i--) {          // move + fade the sparkles
+    const s = sparks[i]; s.userData.v.y -= 9 * dt; s.position.addScaledVector(s.userData.v, dt);
+    s.userData.life -= dt * 1.4; s.material.opacity = Math.max(0, s.userData.life);
+    if (s.userData.life <= 0) { board.remove(s); sparks.splice(i, 1); }
+  }
+  $('score').textContent = game.score; $('time').textContent = Math.ceil(game.left);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+frame();
+</script>
+</body>
+</html>

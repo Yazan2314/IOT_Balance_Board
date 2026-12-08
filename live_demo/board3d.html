@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Physio-Board 3D</title>
+<style>
+  :root { --bg:#0f1412; --panel:rgba(24,32,28,.85); --fg:#e8eee9; --muted:#8fa197; --accent:#3fd3a2; --warn:#ffb347; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font-family:system-ui,sans-serif; overflow:hidden; }
+  #view { position:fixed; inset:0; }
+  .hud { position:fixed; left:16px; top:16px; background:var(--panel); border-radius:12px; padding:12px 14px; max-width:calc(100% - 32px); }
+  .hud h1 { margin:0 0 6px; font-size:1.1rem; }
+  .hud .big { font-size:2rem; font-weight:800; font-variant-numeric:tabular-nums; }
+  .hud .row { display:flex; gap:14px; flex-wrap:wrap; color:var(--muted); font-size:.9rem; }
+  .hud b { color:var(--fg); }
+  .alert { color:var(--warn); font-weight:800; min-height:1.3em; }
+  .tools { position:fixed; right:16px; bottom:16px; display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+  button { background:var(--accent); color:#06231a; border:0; border-radius:8px; padding:9px 14px; font-weight:700; cursor:pointer; }
+  button.off { background:#2a3530; color:var(--fg); }
+  .legend { position:fixed; left:16px; bottom:16px; color:var(--muted); font-size:.8rem; background:var(--panel); border-radius:8px; padding:8px 10px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="view"></div>
+<div class="hud">
+  <h1>Physio-Board — 3D view</h1>
+  <div><span class="big" id="total">—</span> <span style="color:var(--muted)">kg</span></div>
+  <div class="row"><span>Left <b id="lp">—</b></span><span>Right <b id="rp">—</b></span><span>Front <b id="fp">—</b></span><span>Back <b id="bp">—</b></span></div>
+  <div class="row"><span>Sway speed <b id="sp">—</b> mm/s</span><span id="src"></span></div>
+  <div class="alert" id="alert"></div>
+</div>
+<div class="tools">
+  <button id="inside" class="off">Show inside</button>
+  <button id="flip" class="off">View from below</button>
+  <button id="spin">Auto-rotate</button>
+  <a href="/"><button class="off">Numbers page</button></a>
+</div>
+<div class="legend">Drag to rotate · scroll to zoom · orange dot = centre of pressure · glowing corners = load</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const S = 0.01;                      // 1 mm = 0.01 units
+let W = 400, L = 300;                // cell centre distances (mm), updated from server
+const PW = () => W + 110, PL = () => L + 110, PT = 18;   // plank size
+
+const view = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0f1412);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 100);
+camera.position.set(4.2, 3.6, 5.2);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.target.set(0, 0.3, 0);
+controls.autoRotate = true; controls.autoRotateSpeed = 0.8;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x223322, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(3, 6, 4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5 });
+scene.add(sun);
+
+// floor
+const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 64), new THREE.MeshStandardMaterial({ color: 0x1b2420, roughness: 1 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+// ---------- wood texture (drawn, no download) ----------
+function woodTexture() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = '#c99a62'; g.fillRect(0, 0, 1024, 512);
+  for (let i = 0; i < 160; i++) {
+    const y = Math.random() * 512, a = Math.random() * 0.18;
+    g.strokeStyle = `rgba(${90 + Math.random()*40},${55 + Math.random()*25},25,${a})`;
+    g.lineWidth = 1 + Math.random() * 3; g.beginPath(); g.moveTo(0, y);
+    for (let x = 0; x <= 1024; x += 32) g.lineTo(x, y + Math.sin(x / 140 + i) * 6 + Math.random() * 2);
+    g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+const board = new THREE.Group(); scene.add(board);
+const parts = {};
+
+function mat(color, extra = {}) { return new THREE.MeshStandardMaterial({ color, roughness: .6, metalness: .1, ...extra }); }
+function box(w, h, d, m) { const b = new THREE.Mesh(new THREE.BoxGeometry(w * S, h * S, d * S), m); b.castShadow = b.receiveShadow = true; return b; }
+
+function build() {
+  board.clear();
+  const H = 45;                                   // height of plank bottom above floor (holders + cells)
+  // plank
+  const woodMat = mat(0xffffff, { map: woodTexture(), roughness: .8, transparent: true });
+  const plank = box(PW(), PT, PL(), woodMat);
+  plank.position.y = (H + PT / 2) * S; board.add(plank); parts.plank = plank;
+  // grip pad + foot marks on top
+  const pad = box(PW() - 40, 2, PL() - 40, mat(0x26302b, { roughness: 1 }));
+  pad.position.y = (H + PT + 1) * S; board.add(pad); parts.pad = pad;
+  const footMat = mat(0x3a4a42, { roughness: 1 });
+  [-1, 1].forEach(side => {
+    const foot = new THREE.Mesh(new THREE.CapsuleGeometry(38 * S, 150 * S, 8, 16), footMat);
+    foot.rotation.x = Math.PI / 2; foot.scale.y = 1; foot.scale.z = 0.02;
+    foot.position.set(side * W * 0.27 * S, (H + PT + 2.2) * S, 0); board.add(foot);
+  });
+  // centre cross
+  const cross = mat(0x55665d);
+  const c1 = box(2, 1, L * 0.9, cross), c2 = box(W * 0.9, 1, 2, cross);
+  c1.position.y = c2.position.y = (H + PT + 2.6) * S; board.add(c1, c2);
+
+  // corners: printed holder + load cell (FL, FR, BL, BR). Front = -z (toward camera start is +z, so front is away)
+  parts.glow = [];
+  const corners = [[-W/2, -L/2], [W/2, -L/2], [-W/2, L/2], [W/2, L/2]];
+  corners.forEach(([x, z], i) => {
+    const g = new THREE.Group(); g.position.set(x * S, 0, z * S);
+    const holder = new THREE.Mesh(new THREE.CylinderGeometry(36 * S, 42 * S, 30 * S, 32), mat(0x2f6fd6, { roughness: .5 }));
+    holder.position.y = 15 * S; holder.castShadow = true; g.add(holder);
+    const cell = box(34, 8, 34, mat(0xc0c6cc, { metalness: .8, roughness: .3 }));
+    cell.position.y = 34 * S; g.add(cell);
+    const beam = box(10, 3, 30, mat(0xe8eaec, { metalness: .9, roughness: .2 }));
+    beam.position.y = 39.5 * S; g.add(beam);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(40 * S, 40 * S, 3 * S, 32), mat(0x111111, { roughness: 1 }));
+    foot.position.y = 1.5 * S; g.add(foot);
+    // load glow ring on top of plank above the cell
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(30 * S, 30 * S, 1 * S, 32),
+      new THREE.MeshBasicMaterial({ color: 0x3fd3a2, transparent: true, opacity: 0.15 }));
+    ring.position.y = (H + PT + 3) * S; g.add(ring); parts.glow.push(ring);
+    board.add(g);
+  });
+
+  // electronics under the plank: ESP32 in the middle, 4 HX711 near corners
+  const under = (H - 6) * S;
+  const esp = new THREE.Group();
+  esp.add(box(55, 4, 28, mat(0x1a1a1a)));
+  const chip = box(18, 3, 25, mat(0xb8bcc0, { metalness: .9, roughness: .3 })); chip.position.set(14 * S, -3.2 * S, 0); esp.add(chip);
+  const usb = box(8, 3, 7, mat(0xaaaaaa, { metalness: .9 })); usb.position.set(-29 * S, -2 * S, 0); esp.add(usb);
+  esp.position.set(0, under, 0); board.add(esp); parts.esp = esp;
+  const hxPos = corners.map(([x, z]) => [x * 0.6, z * 0.6]);
+  const wireColors = [0xffd400, 0xff8a00, 0xe53935, 0x6d4c41];      // SCK yellow, DT orange, VCC red, GND brown
+  hxPos.forEach(([x, z], i) => {
+    const hx = box(34, 3, 21, mat(0x1f8a3c)); hx.position.set(x * S, under, z * S); board.add(hx);
+    const ic = box(10, 2, 6, mat(0x111111)); ic.position.set(x * S, under - 2.5 * S, z * S); board.add(ic);
+    // wires HX711 -> ESP32
+    wireColors.forEach((col, k) => {
+      const a = new THREE.Vector3(x * S, under - 2 * S, (z + (k - 1.5) * 4) * S);
+      const b = new THREE.Vector3((Math.sign(x) * 20) * S, under - 3 * S, ((k - 1.5) * 5) * S);
+      const m = a.clone().lerp(b, .5); m.y -= 8 * S;
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, m, b), 20, 1.1 * S, 6),
+        new THREE.MeshStandardMaterial({ color: col, roughness: .6 }));
+      board.add(tube);
+    });
+    // wires load cell -> HX711
+    const [cx, cz] = corners[i];
+    [0xe53935, 0x111111, 0xf5f5f5].forEach((col, k) => {
+      const a = new THREE.Vector3((cx * 0.92) * S, 36 * S, (cz * 0.92 + (k - 1) * 3) * S);
+      const b = new THREE.Vector3(x * S, under - 1 * S, (z + (k - 1) * 4) * S);
+      const m = a.clone().lerp(b, .5); m.y -= 6 * S;
+      board.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, m, b), 20, 1 * S, 6),
+        new THREE.MeshStandardMaterial({ color: col, roughness: .6 })));
+    });
+  });
+
+  // labels
+  const label = (text, x, z) => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 96;
+    const g = c.getContext('2d'); g.fillStyle = '#e8eee9'; g.font = 'bold 56px system-ui'; g.textAlign = 'center'; g.fillText(text, 128, 66);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true }));
+    sp.scale.set(.7, .26, 1); sp.position.set(x * S, (H + PT + 70) * S, z * S); board.add(sp);
+  };
+  label('FRONT', 0, -PL() / 2 - 20);
+  ['FL', 'FR', 'BL', 'BR'].forEach((n, i) => label(n, corners[i][0] * 1.15, corners[i][1] * 1.15));
+
+  // CoP dot + trail
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(14 * S, 24, 16), new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xff8a00, emissiveIntensity: .8 }));
+  dot.position.y = (H + PT + 14) * S; board.add(dot); parts.dot = dot;
+  const trailGeo = new THREE.BufferGeometry();
+  const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0xffb347, transparent: true, opacity: .7 }));
+  board.add(trail); parts.trail = trail; parts.topY = (H + PT + 4) * S;
+}
+build();
+
+// ---------- buttons ----------
+let inside = false;
+document.getElementById('inside').onclick = e => {
+  inside = !inside; e.target.classList.toggle('off', !inside);
+  parts.plank.material.opacity = inside ? 0.25 : 1; parts.pad.visible = !inside;
+};
+document.getElementById('flip').onclick = e => {
+  const below = e.target.classList.toggle('off') === false;
+  camera.position.set(below ? 2.5 : 4.2, below ? -2.2 : 3.6, below ? 3 : 5.2);
+  floor.visible = !below;
+};
+document.getElementById('spin').onclick = e => { controls.autoRotate = !controls.autoRotate; e.target.classList.toggle('off', !controls.autoRotate); };
+
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+// ---------- live data ----------
+const $ = id => document.getElementById(id);
+let target = new THREE.Vector3(0, 0, 0), tilt = { x: 0, z: 0 };
+async function poll() {
+  try {
+    const d = await (await fetch('/data')).json();
+    if (d.cfg.width_mm !== W || d.cfg.length_mm !== L) { W = d.cfg.width_mm; L = d.cfg.length_mm; build(); }
+    $('src').textContent = d.fake ? 'FAKE data' : (d.age < 2 ? 'live from ESP32' : 'no data: ' + d.link.status);
+    $('total').textContent = d.total == null ? '—' : d.total.toFixed(1);
+    const lp = d.left_pct, fp = d.front_pct;
+    $('lp').textContent = lp == null ? '—' : lp.toFixed(0) + '%'; $('rp').textContent = lp == null ? '—' : (100 - lp).toFixed(0) + '%';
+    $('fp').textContent = fp == null ? '—' : fp.toFixed(0) + '%'; $('bp').textContent = fp == null ? '—' : (100 - fp).toFixed(0) + '%';
+    $('sp').textContent = d.sway ? d.sway.speed_mm_s.toFixed(1) : '—';
+    $('alert').textContent = lp == null ? (d.on_board ? '' : 'Nobody on the board')
+      : lp >= 65 ? `${lp.toFixed(0)}% on the LEFT leg` : lp <= 35 ? `${(100 - lp).toFixed(0)}% on the RIGHT leg` : '';
+    parts.dot.visible = !!d.cop;
+    if (d.cop) { target.set(d.cop[0] * S, 0, -d.cop[1] * S); tilt = { x: -d.cop[1] / L * 0.06, z: -d.cop[0] / W * 0.06 }; }
+    else tilt = { x: 0, z: 0 };
+    const tot = d.total && d.total > 0 ? d.total : 1;
+    parts.glow.forEach((r, i) => {
+      const share = d.on_board && d.kg[i] != null ? Math.max(0, d.kg[i] / tot) : 0;
+      r.material.opacity = 0.12 + share * 2.2; r.scale.setScalar(0.8 + share * 1.6);
+      r.material.color.set(d.cells[i].status === 'ok' ? 0x3fd3a2 : 0xff6b6b);
+    });
+    const tr = d.sway ? d.sway.trail : [];
+    parts.trail.geometry.setFromPoints(tr.map(([x, y]) => new THREE.Vector3(x * S, parts.topY, -y * S)));
+  } catch (e) { $('src').textContent = 'server stopped'; }
+}
+setInterval(poll, 200); poll();
+
+renderer.setAnimationLoop(() => {
+  parts.dot.position.x += (target.x - parts.dot.position.x) * 0.25;
+  parts.dot.position.z += (target.z - parts.dot.position.z) * 0.25;
+  board.rotation.x += (tilt.x - board.rotation.x) * 0.1;      // small tilt toward the weight (for show)
+  board.rotation.z += (tilt.z - board.rotation.z) * 0.1;
+  controls.update(); renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

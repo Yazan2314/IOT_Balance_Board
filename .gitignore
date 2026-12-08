@@ -1,1 +1,7 @@
-ESP32/SECRETS.h
+ESP32/SECRETS.h# course slides / proposal (team ID numbers) - never in the repo
+*.pdf
+__pycache__/
+*.pyc
+secrets.h
+*.env
+google-services.json

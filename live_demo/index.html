@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Physio-Board Live</title>
+<style>
+  :root { --bg:#0f1412; --panel:#18201c; --line:#2a3530; --fg:#e8eee9; --muted:#8fa197; --accent:#3fd3a2; --warn:#ffb347; --bad:#ff6b6b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,sans-serif; padding:20px 16px; }
+  main { max-width:1000px; margin:0 auto; display:grid; gap:16px; }
+  h1 { margin:0; font-size:1.4rem; }
+  h2 { margin:0 0 8px; font-size:1rem; color:var(--muted); font-weight:600; }
+  .grid { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:16px; }
+  @media (max-width:760px) { .grid { grid-template-columns:minmax(0,1fr); } }
+  .panel { background:var(--panel); border-radius:12px; padding:14px; }
+  .big { font-size:3.6rem; font-weight:800; font-variant-numeric:tabular-nums; line-height:1; }
+  .unit { color:var(--muted); }
+  .stats { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .stat .v { font-size:1.6rem; font-weight:700; font-variant-numeric:tabular-nums; }
+  .stat .k { color:var(--muted); font-size:.85rem; }
+  .split { height:26px; display:flex; border-radius:6px; overflow:hidden; background:var(--line); font-size:.8rem; font-weight:700; }
+  .split div { display:flex; align-items:center; justify-content:center; color:#06231a; transition:width .15s; }
+  canvas { width:100%; display:block; border-radius:10px; }
+  button { background:var(--accent); color:#06231a; border:0; border-radius:8px; padding:9px 14px; font-weight:700; font-size:.95rem; cursor:pointer; }
+  input, select { padding:8px; border-radius:8px; border:0; font-size:.95rem; width:90px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .status { color:var(--muted); }
+  .alert { color:var(--warn); font-weight:800; font-size:1.2rem; min-height:1.5em; }
+  .cells { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .cell { background:var(--bg); border-radius:8px; padding:8px; text-align:center; }
+  .cell .v { font-size:1.3rem; font-weight:700; font-variant-numeric:tabular-nums; }
+  .cell .s { font-size:.75rem; color:var(--muted); }
+  .bad { color:var(--bad) !important; }
+  small { color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div class="row" style="justify-content:space-between">
+    <h1>Physio-Board, live</h1>
+    <span class="status" id="status">connecting…</span>
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <h2>Top view (front is up) — dot = centre of pressure</h2>
+      <canvas id="top" width="600" height="460"></canvas>
+    </div>
+    <div class="panel" style="display:grid;gap:14px;align-content:start">
+      <div><span class="big" id="total">—</span> <span class="unit" id="unit">kg total</span></div>
+      <div class="alert" id="alert"></div>
+      <div>
+        <h2>Left / Right</h2>
+        <div class="split"><div id="lbar" style="background:#6fb7ff;width:50%">L</div><div id="rbar" style="background:var(--accent);width:50%">R</div></div>
+      </div>
+      <div>
+        <h2>Front / Back</h2>
+        <div class="split"><div id="fbar" style="background:#c9a7ff;width:50%">F</div><div id="bbar" style="background:#ffd27a;width:50%">B</div></div>
+      </div>
+      <div>
+        <h2>Sway (last 10 s)</h2>
+        <div class="stats">
+          <div class="stat"><div class="v" id="path">—</div><div class="k">path, mm</div></div>
+          <div class="stat"><div class="v" id="speed">—</div><div class="k">speed, mm/s</div></div>
+          <div class="stat"><div class="v" id="area">—</div><div class="k">area (95%), mm²</div></div>
+          <div class="stat"><div class="v" id="cop">—</div><div class="k">CoP x, y (mm)</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Each corner</h2>
+    <div class="cells" id="cells"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Total load, last 40 s</h2>
+    <canvas id="chart" width="1000" height="180"></canvas>
+  </div>
+
+  <div class="panel" style="display:grid;gap:12px">
+    <h2>Board size</h2>
+    <small>Zero is automatic: start this page with nobody on the board. Values are HX711 counts, not kg.</small>
+    <div class="row">
+      <span>Distance between cell centres: left↔right</span>
+      <input id="w" type="number" step="1"> mm, front↔back
+      <input id="l" type="number" step="1"> mm
+      <button id="size">Save size</button>
+    </div>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+// corner name + the team's physical cell number (written on the board)
+const NAMES = ['FL · cell 2', 'FR · cell 3', 'BL · cell 1', 'BR · cell 4'];
+$('cells').innerHTML = NAMES.map((n, i) => `<div class="cell"><div class="s">${n}</div><div class="v" id="c${i}">—</div><div class="s" id="s${i}"></div></div>`).join('');
+const get = u => fetch(u).then(r => r.json());
+const hist = [];
+let cfgLoaded = false, last = null;
+
+$('size').onclick = () => get(`/size?w=${$('w').value}&l=${$('l').value}`);
+
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+function drawTop(d) {
+  const cv = $('top'), cx = cv.getContext('2d'), w = cv.width, h = cv.height;
+  cx.fillStyle = css('--bg'); cx.fillRect(0, 0, w, h);
+  const W = d.cfg.width_mm, L = d.cfg.length_mm;
+  const k = Math.min((w - 160) / W, (h - 170) / L);       // px per mm
+  const ox = w / 2, oy = h / 2;
+  const X = mm => ox + mm * k, Y = mm => oy - mm * k;
+  // board
+  cx.fillStyle = '#3a2f22'; cx.strokeStyle = '#6b5a44'; cx.lineWidth = 2;
+  cx.beginPath(); cx.roundRect(X(-W/2) - 24, Y(L/2) - 24, W*k + 48, L*k + 48, 14); cx.fill(); cx.stroke();
+  // grid
+  cx.strokeStyle = 'rgba(255,255,255,.12)'; cx.lineWidth = 1;
+  cx.beginPath(); cx.moveTo(X(0), Y(L/2)); cx.lineTo(X(0), Y(-L/2)); cx.moveTo(X(-W/2), Y(0)); cx.lineTo(X(W/2), Y(0)); cx.stroke();
+  // corners
+  const pos = [[-W/2, L/2], [W/2, L/2], [-W/2, -L/2], [W/2, -L/2]];
+  const tot = d.total && d.total > 0 ? d.total : 1;
+  pos.forEach(([px, py], i) => {
+    const v = d.load[i], bad = d.cells[i].status !== 'ok';
+    const r = 12 + (v && d.on_board ? Math.max(0, v / tot) * 50 : 0);
+    cx.fillStyle = bad ? css('--bad') : 'rgba(63,211,162,.35)';
+    cx.beginPath(); cx.arc(X(px), Y(py), r, 0, 7); cx.fill();
+    cx.fillStyle = css('--fg'); cx.font = 'bold 14px system-ui'; cx.textAlign = 'center';
+    cx.fillText(NAMES[i], X(px), Y(py) - r - 6);
+  });
+  cx.fillStyle = css('--muted'); cx.font = '13px system-ui';
+  cx.fillText('FRONT', X(0), Y(L/2) - 30); cx.fillText('BACK', X(0), Y(-L/2) + 40);
+  // trail + dot
+  const tr = d.sway ? d.sway.trail : [];
+  if (tr.length > 1) {
+    cx.strokeStyle = 'rgba(255,179,71,.7)'; cx.lineWidth = 2; cx.beginPath();
+    tr.forEach(([x, y], i) => i ? cx.lineTo(X(x), Y(y)) : cx.moveTo(X(x), Y(y))); cx.stroke();
+  }
+  if (d.cop) {
+    cx.fillStyle = css('--warn'); cx.beginPath(); cx.arc(X(d.cop[0]), Y(d.cop[1]), 11, 0, 7); cx.fill();
+    cx.strokeStyle = '#fff'; cx.lineWidth = 2; cx.stroke();
+  } else {
+    cx.fillStyle = css('--muted'); cx.font = 'bold 18px system-ui';
+    cx.fillText('Nobody on the board', ox, oy + 6);
+  }
+}
+
+function drawChart() {
+  const cv = $('chart'), cx = cv.getContext('2d'), w = cv.width, h = cv.height;
+  cx.fillStyle = css('--bg'); cx.fillRect(0, 0, w, h);
+  cx.strokeStyle = css('--line'); cx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) { cx.beginPath(); cx.moveTo(0, h*i/4); cx.lineTo(w, h*i/4); cx.stroke(); }
+  if (hist.length < 2) return;
+  const hi = Math.max(5, ...hist) * 1.1, lo = Math.min(0, ...hist);
+  cx.strokeStyle = css('--accent'); cx.lineWidth = 3; cx.beginPath();
+  hist.forEach((v, i) => { const x = i / 199 * w, y = h - 8 - (v - lo) / (hi - lo) * (h - 16); i ? cx.lineTo(x, y) : cx.moveTo(x, y); });
+  cx.stroke();
+  cx.fillStyle = css('--muted'); cx.font = '13px system-ui'; cx.fillText(hi.toFixed(0) + 'k counts', 6, 16);
+}
+
+const f1 = v => v == null ? '—' : v.toFixed(1);
+
+async function tick() {
+  let d;
+  try { d = await get('/data'); } catch (e) { $('status').textContent = 'server stopped'; return; }
+  last = d;
+  if (!cfgLoaded) { $('w').value = d.cfg.width_mm; $('l').value = d.cfg.length_mm; cfgLoaded = true; }
+  $('status').textContent = (d.fake ? 'FAKE data (test mode)' : d.age < 2 ? 'live from ESP32' : 'no data: ' + d.link.status);
+  $('status').className = 'status' + (!d.fake && d.age >= 2 ? ' bad' : '');
+
+  // no calibration: show load in thousands of HX711 counts (k)
+  $('total').textContent = d.total == null ? '—' : (d.total / 1000).toFixed(0) + 'k';
+  $('unit').textContent = d.on_board ? 'total load (counts)' : 'total load — nobody on the board';
+  d.cells.forEach((c, i) => {
+    $('c' + i).textContent = c.status !== 'ok' || d.load[i] == null ? '—' : (d.load[i] / 1000).toFixed(1) + 'k';
+    $('c' + i).className = 'v' + (c.status !== 'ok' ? ' bad' : '');
+    $('s' + i).textContent = c.status !== 'ok' ? c.status : 'counts';
+    $('s' + i).className = 's' + (c.status !== 'ok' ? ' bad' : '');
+  });
+
+  const L = d.left_pct, F = d.front_pct;
+  $('lbar').style.width = (L ?? 50) + '%'; $('rbar').style.width = (L == null ? 50 : 100 - L) + '%';
+  $('lbar').textContent = L == null ? 'L' : 'L ' + L.toFixed(0) + '%';
+  $('rbar').textContent = L == null ? 'R' : 'R ' + (100 - L).toFixed(0) + '%';
+  $('fbar').style.width = (F ?? 50) + '%'; $('bbar').style.width = (F == null ? 50 : 100 - F) + '%';
+  $('fbar').textContent = F == null ? 'F' : 'F ' + F.toFixed(0) + '%';
+  $('bbar').textContent = F == null ? 'B' : 'B ' + (100 - F).toFixed(0) + '%';
+
+  let msg = '';
+  if (d.cells.some(c => c.status !== 'ok')) msg = 'Check wiring: a cell has no signal';
+  else if (L != null && L >= 65) msg = `${L.toFixed(0)}% on the LEFT leg`;
+  else if (L != null && L <= 35) msg = `${(100 - L).toFixed(0)}% on the RIGHT leg`;
+  $('alert').textContent = msg;
+
+  const s = d.sway;
+  $('path').textContent = s ? s.path_mm.toFixed(0) : '—';
+  $('speed').textContent = s ? s.speed_mm_s.toFixed(1) : '—';
+  $('area').textContent = s ? s.area_mm2.toFixed(0) : '—';
+  $('cop').textContent = d.cop ? d.cop[0].toFixed(0) + ', ' + d.cop[1].toFixed(0) : '—';
+
+  if (d.total != null) { hist.push(d.total / 1000); if (hist.length > 200) hist.shift(); }
+  drawTop(d); drawChart();
+}
+setInterval(tick, 200);
+</script>
+</body>
+</html>
