@@ -1,5 +1,5 @@
 // Physio-Board: 4 load cell test.
-// Prints the raw number from each HX711, 5 times per second.
+// Prints the raw number from each HX711, about 10 times per second (HX711 speed).
 // Press one corner: only that cell's number should change.
 // No library needed.
 
@@ -14,19 +14,24 @@ long zero[4] = {0, 0, 0, 0};
 
 bool isReady(int i) { return digitalRead(PIN_DT[i]) == LOW; }
 
-// Reads one HX711 (channel A, gain 128). Returns false if it never got ready.
-bool readCell(int i, long &value) {
+// Reads all 4 HX711 at the same moment. They share one clock wire (SCK), so every
+// clock pulse moves all of them: we must read the 4 DT pins on the same pulse.
+// ok[i] = false if cell i never got ready (not connected or not powered).
+void readAll(long value[], bool ok[]) {
   unsigned long start = millis();
-  while (!isReady(i)) {
-    if (millis() - start > 200) return false;  // not connected or not powered
+  while (millis() - start < 200) {             // wait until every cell has a new number
+    int ready = 0;
+    for (int i = 0; i < N; i++) ready += isReady(i);
+    if (ready == N) break;
     delay(1);
   }
-  unsigned long raw = 0;
+  unsigned long raw[4] = {0, 0, 0, 0};
+  for (int i = 0; i < N; i++) ok[i] = isReady(i);
   noInterrupts();
   for (int b = 0; b < 24; b++) {
     digitalWrite(PIN_SCK, HIGH);
     delayMicroseconds(20);
-    raw = (raw << 1) | digitalRead(PIN_DT[i]);
+    for (int i = 0; i < N; i++) raw[i] = (raw[i] << 1) | digitalRead(PIN_DT[i]);
     digitalWrite(PIN_SCK, LOW);
     delayMicroseconds(20);
   }
@@ -34,17 +39,21 @@ bool readCell(int i, long &value) {
   delayMicroseconds(20);
   digitalWrite(PIN_SCK, LOW);
   interrupts();
-  if (raw & 0x800000) raw |= 0xFF000000;       // sign extend 24 -> 32 bit
-  value = (long)raw;
-  return true;
+  for (int i = 0; i < N; i++) {
+    if (raw[i] & 0x800000) raw[i] |= 0xFF000000;   // sign extend 24 -> 32 bit
+    value[i] = (long)raw[i];
+  }
 }
 
+// Zero = average of 10 readings (about 1 second). Board must be empty.
 void tare() {
-  for (int i = 0; i < N; i++) {
-    long sum = 0; int n = 0; long v;
-    for (int k = 0; k < 10; k++) if (readCell(i, v)) { sum += v; n++; }
-    zero[i] = n ? sum / n : 0;
+  long sum[4] = {0, 0, 0, 0}; int n[4] = {0, 0, 0, 0};
+  long v[4]; bool ok[4];
+  for (int k = 0; k < 10; k++) {
+    readAll(v, ok);
+    for (int i = 0; i < N; i++) if (ok[i]) { sum[i] += v[i]; n[i]++; }
   }
+  for (int i = 0; i < N; i++) zero[i] = n[i] ? sum[i] / n[i] : 0;
   Serial.println("Zero set.");
 }
 
@@ -63,16 +72,15 @@ void loop() {
     char c = Serial.read();
     if (c == 't') tare();
   }
+  long v[4]; bool ok[4];
+  readAll(v, ok);                              // waits for new numbers, so no delay() needed
   for (int i = 0; i < N; i++) {
-    long v;
     Serial.print(NAMES[i]);
     Serial.print(": ");
-    bool ok = readCell(i, v);
-    if (ok && (v >= 8388607 || v <= -8388608)) Serial.print("FULL SCALE - check cell wires");
-    else if (ok) { Serial.print(v - zero[i]); Serial.print(" (raw "); Serial.print(v); Serial.print(")"); }
-    else Serial.print("NO SIGNAL");
+    if (!ok[i]) Serial.print("NO SIGNAL");
+    else if (v[i] >= 8388607 || v[i] <= -8388608) Serial.print("FULL SCALE - check cell wires");
+    else { Serial.print(v[i] - zero[i]); Serial.print(" (raw "); Serial.print(v[i]); Serial.print(")"); }
     Serial.print("   ");
   }
   Serial.println();
-  delay(200);
 }

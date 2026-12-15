@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Balance check</title>
+<style>
+  body { margin:0; background:#f3f6f5; color:#17231f; font-family:system-ui,sans-serif; line-height:1.45; }
+  main { max-width:720px; margin:0 auto; padding:20px 16px 40px; }
+  h1 { margin:0 0 4px; } h2 { margin:0; font-size:1.1rem; }
+  .muted { color:#52635c; } a { color:#0b6b52; }
+  .box { background:#fff; border:1px solid #d5dfda; border-radius:12px; padding:18px; margin-top:14px; }
+  #stage { text-align:center; } #stage.alert { background:#fdeceb; border-color:#c5372c; }
+  #step { font-weight:700; color:#0b6b52; min-height:1.4em; }
+  #msg { font-size:1.5rem; font-weight:700; }
+  #count { font-size:5rem; font-weight:800; line-height:1.1; font-variant-numeric:tabular-nums; }
+  button { font:inherit; font-size:1.1rem; font-weight:700; min-height:52px; padding:0 26px; margin-top:12px; border:0; border-radius:10px; background:#0b6b52; color:#fff; cursor:pointer; }
+  button.ghost { background:#fff; color:#0b6b52; border:1px solid #0b6b52; font-size:1rem; min-height:44px; }
+  #head { border-left:10px solid #2f8f5b; } #head.more { border-color:#c98a00; } #head.bad { border-color:#7b8a84; }
+  #head b { font-size:1.5rem; display:block; }
+  .word { font-size:1.35rem; font-weight:700; }
+  .bar { position:relative; height:18px; border-radius:9px; display:flex; overflow:hidden; margin-top:22px; }
+  .wrap { position:relative; } .mark { position:absolute; top:-18px; transform:translateX(-50%); font-size:1rem; }
+  .ends { display:flex; justify-content:space-between; font-size:.85rem; color:#52635c; margin-top:4px; }
+  .pics { display:grid; grid-template-columns:1fr 1fr; gap:12px; } canvas { width:100%; display:block; }
+  .scroll { overflow-x:auto; } table { border-collapse:collapse; width:100%; font-size:.9rem; } td, th { padding:6px; border-bottom:1px solid #d5dfda; text-align:right; }
+  summary { cursor:pointer; font-weight:700; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Balance check</h1>
+  <div class="muted">About 2 minutes. <a href="/stand">Where to stand</a> · <a href="/">Live numbers</a></div>
+  <div class="box" id="stage" role="status">
+    <div id="step"></div><div id="msg">Keep the board empty, then press Start.</div><div id="count"></div>
+    <button id="start">Start</button> <button id="cancel" class="ghost" hidden>Stop</button>
+    <p class="muted" id="safe">One part is with closed eyes: a helper must stand next to the patient. The page speaks, so turn the sound on.</p>
+  </div>
+
+  <div id="result" hidden>
+    <div class="box" id="head"><b id="headT"></b><span id="headP"></span></div>
+    <div id="cards"></div>
+    <div class="box"><h2>How the weight moved</h2>
+      <div class="pics"><div><canvas id="p1" width="400" height="400"></canvas>eyes open</div><div><canvas id="p2" width="400" height="400"></canvas>eyes closed</div></div>
+      <div class="muted">A small knot = steady. A big knot = more movement. Each square is 1 cm, front is up.</div></div>
+    <details class="box"><summary>Numbers for the therapist</summary>
+      <div class="scroll"><table id="nums"></table></div>
+      <h2 style="margin-top:16px">Saved checks (this browser only)</h2>
+      <div class="scroll"><table id="saved"></table></div><button class="ghost" id="clear">Delete saved checks</button></details>
+    <p class="muted">For training only, not a medical diagnosis. The "usual" areas come from studies with other devices, so use them as a guide.</p>
+  </div>
+</main>
+<script>
+// BALANCE CHECK
+// 1 empty board: take the zero and record the board's OWN noise   2 step on   3 eyes open 30 s
+// 4 eyes closed 30 s   5 step off: look at the zero again. If the board moved, the result is not used.
+// Everything is calculated here from the raw numbers of the 4 cells (order FL, FR, BL, BR).
+const $ = id => document.getElementById(id);
+const FEET_MM = 170, FS = 10;             // distance between the feet; samples per second after resampling
+const STILL = 4000;                       // an empty board changes less than this (counts) in 3 s
+const MIN_LOAD = 200000;                  // about 10 kg: someone is standing
+const REC_S = 30;
+// Limits in mm/s. usual = healthy young adults, mean + 2 SD. high = stroke patients, mean + 1 SD (Gasq 2014).
+// real = smallest change that is a real change and not chance (Gasq 2014)
+const LIMIT = { open:{ usual:13, high:20, real:6.1 }, closed:{ usual:19, high:33, real:9.5 } };
+
+let W = 640, L = 230, phase = 'idle', t0 = 0, buf = [], lastRaw = '', lastT = 0;
+let zero, sign, noise, body, rec;
+
+// ---------- small maths ----------
+const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
+const means = rows => [0, 1, 2, 3].map(i => mean(rows.map(r => r.raw[i])));
+const ranges = rows => [0, 1, 2, 3].map(i => Math.max(...rows.map(r => r.raw[i])) - Math.min(...rows.map(r => r.raw[i])));
+const total = raw => raw.reduce((s, v, i) => s + Math.abs(v - zero[i]), 0);
+
+// centre of the weight in mm
+function cop(raw, z) {
+  const [fl, fr, bl, br] = raw.map((v, i) => sign[i] * (v - z[i])), sum = fl + fr + bl + br;
+  return [W / 2 * (fr + br - fl - bl) / sum, L / 2 * (fl + fr - bl - br) / sum];
+}
+// same time between all points
+function resample(t, v) {
+  const out = []; let j = 0;
+  for (let s = t[0]; s <= t[t.length - 1]; s += 1 / FS) {
+    while (j < t.length - 2 && t[j + 1] < s) j++;
+    out.push(v[j] + (v[j + 1] - v[j]) * Math.min(1, (s - t[j]) / (t[j + 1] - t[j])));
+  }
+  return out;
+}
+// Butterworth low-pass filter, forward + backward = no delay
+function lowpass(v, hz) {
+  const k = Math.tan(Math.PI * hz / FS), q = Math.SQRT2, n = 1 / (1 + q * k + k * k);
+  const b = k * k * n, a1 = 2 * (k * k - 1) * n, a2 = (1 - q * k + k * k) * n;
+  const pass = x => { let x1 = x[0], x2 = x1, y1 = x1, y2 = x1;
+    return x.map(u => { const y = b * (u + 2 * x1 + x2) - a1 * y1 - a2 * y2; x2 = x1; x1 = u; y2 = y1; y1 = y; return y; }); };
+  return pass(pass(v).reverse()).reverse();
+}
+const cut = (a, b) => Math.sqrt(Math.max(0, a * a - b * b));    // remove the noise part
+
+// points = [[x, y]...], t = seconds
+function movement(t, points) {
+  const x = resample(t, points.map(p => p[0])), y = resample(t, points.map(p => p[1]));
+  const fx = lowpass(x, 3), fy = lowpass(y, 3), sx = lowpass(x, 1), sy = lowpass(y, 1);   // all / only slow
+  let path = 0; for (let i = 1; i < fx.length; i++) path += Math.hypot(fx[i] - fx[i - 1], fy[i] - fy[i - 1]);
+  const mx = mean(fx), my = mean(fy), xx = mean(fx.map(v => (v - mx) ** 2)), yy = mean(fy.map(v => (v - my) ** 2));
+  const xy = mean(fx.map((v, i) => (v - mx) * (fy[i] - my)));
+  return { speed:path / ((fx.length - 1) / FS), area:Math.PI * 5.991 * Math.sqrt(Math.max(0, xx * yy - xy * xy)),
+    fast:Math.sqrt(mean(fx.map((v, i) => (v - sx[i]) ** 2 + (fy[i] - sy[i]) ** 2))), x:mx, y:my, trail:fx.map((v, i) => [v - mx, fy[i] - my]) };
+}
+function analyse(rows) {
+  const m = movement(rows.map(r => r.t), rows.map(r => cop(r.raw, zero))), mid = means(rows);
+  // the noise of the empty board, as it would look with this person standing on it
+  const n = movement(noise.map(r => r.t), noise.map(r => cop(r.raw.map((v, i) => mid[i] + v - zero[i]), zero)));
+  return { ...m, noise:n.speed, speed:cut(m.speed, n.speed), fast:cut(m.fast, n.fast), mid,
+    leg:Math.max(0, Math.min(100, 50 - m.x / FEET_MM * 100)), rate:(rows.length - 1) / (rows[rows.length - 1].t - rows[0].t) };
+}
+
+// ---------- the steps ----------
+let audio;
+function say(text) {                                  // voice + beep, because the eyes are closed
+  try { const o = audio.createOscillator(), g = audio.createGain(); g.gain.value = .2; o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + .25); } catch {}
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; speechSynthesis.speak(u); } catch {}
+}
+const TEXT = {
+  empty:['Step 1 of 5', 'Keep the board empty. Do not touch it.'], on:['Step 2 of 5', 'Step on the board and stand still.'],
+  open:['Step 3 of 5', 'Look forward and stand still.'], ready:['Step 4 of 5', 'Close your eyes now. Helper: stand close.'],
+  closed:['Step 4 of 5', 'Eyes closed. Stand still.'], off:['Step 5 of 5', 'Open your eyes and step off the board.'] };
+function go(p) {
+  phase = p; buf = []; t0 = performance.now() / 1000;
+  if (TEXT[p]) { $('step').textContent = TEXT[p][0]; $('msg').textContent = TEXT[p][1]; if (p !== 'closed') say(TEXT[p][1]); }
+  $('start').hidden = !!TEXT[p]; $('cancel').hidden = !TEXT[p]; $('count').textContent = '';
+}
+function stop(why) { go('idle'); $('step').textContent = ''; $('msg').textContent = why; $('stage').classList.add('alert'); }
+$('start').onclick = () => {
+  try { audio = audio || new AudioContext(); audio.resume(); } catch {}
+  $('stage').classList.remove('alert'); $('result').hidden = true; rec = {}; go('empty');
+};
+$('cancel').onclick = () => stop('Stopped. Keep the board empty, then press Start.');
+
+// called for every new measurement
+function sample(raw, t) {
+  buf.push({ raw, t });
+  const last3 = buf.filter(r => r.t > t - 3), full = t - t0 >= 3 && last3.length >= 15;
+  const still = full && ranges(last3).every(v => v < STILL);
+  if (phase === 'empty') {
+    if (still) { zero = means(last3); noise = last3; go('on'); }
+    else if (t - t0 > 15) $('msg').textContent = 'The board is not still. Step off and do not touch it. If it is empty, check the wires.';
+  } else if (phase === 'on') {
+    if (total(raw) < MIN_LOAD) { buf = []; t0 = t; }                   // wait until someone stands for 3 s
+    else if (full) { const m = means(last3); sign = m.map((v, i) => Math.sign(v - zero[i]) || 1); body = total(m); go('open'); }
+  } else if (phase === 'open' || phase === 'closed' || phase === 'ready') {
+    if (total(raw) < body / 2) return stop('The patient stepped off. Keep the board empty, then press Start.');
+    if (phase === 'ready') { if (t - t0 > 5) go('closed'); }
+    else if (t - t0 >= REC_S) { rec[phase] = buf; go(phase === 'open' ? 'ready' : 'off'); }
+  } else if (phase === 'off') {
+    if (total(raw) < body / 3 && still) finish(means(last3));
+  }
+}
+async function poll() {
+  const now = () => performance.now() / 1000;
+  try {
+    const d = await (await fetch('/data')).json(), raw = d.cells.map(c => c.raw), key = raw.join();
+    W = d.cfg.width_mm; L = d.cfg.length_mm;
+    if (phase !== 'idle') {
+      if (d.cells.some(c => c.status !== 'ok')) stop('A load cell is not working. Check its wires.');
+      else if (key !== lastRaw) { lastT = now(); sample(raw, lastT); }
+    }
+    lastRaw = key;
+  } catch { }
+  if (phase === 'idle') lastT = now();
+  else if (now() - lastT > 1.5) stop('No data from the board. Check the cable or the Wi-Fi.');
+  if (phase === 'open' || phase === 'closed') $('count').textContent = Math.max(0, Math.ceil(REC_S - (now() - t0)));
+  if (phase === 'ready') $('count').textContent = Math.max(0, Math.ceil(5 - (now() - t0)));
+}
+(async function loop() { await poll(); setTimeout(loop, 40); })();
+
+// ---------- the result ----------
+const load = () => { try { return JSON.parse(localStorage.getItem('checks')) || []; } catch { return []; } };
+const zone = (v, l) => v <= l.usual ? 0 : v <= l.high ? 1 : 2;
+const WORDS = ['Steady', 'A bit more movement than usual', 'Clearly more movement than usual'];
+
+function scale(v, parts, max, left, right) {          // coloured bar with a marker
+  const pos = Math.max(2, Math.min(98, v / max * 100));
+  return `<div class="wrap"><div class="bar">${parts.map(([w, c]) => `<div style="width:${w / max * 100}%;background:${c}"></div>`).join('')}</div>
+    <div class="mark" style="left:${pos}%">▼</div></div><div class="ends"><span>${left}</span><span>${right}</span></div>`;
+}
+const G = '#8fd0ab', Y = '#f2d27a', R = '#e9a38f';
+
+function finish(zero1) {
+  const o = analyse(rec.open), c = analyse(rec.closed);
+  // how much would the result move if we used the zero from after the check?
+  const shift = Math.abs(cop(o.mid, zero)[0] - cop(o.mid, zero1)[0]);
+  let bad = '';
+  if (shift > FEET_MM * 0.05) bad = 'The zero of the board moved during the check. This is a problem of the board, not of the patient. Check the cells and wires, then repeat.';
+  else if (Math.min(o.rate, c.rate) < 7) bad = 'Too few measurements arrived. Move closer to the board or use the cable, then repeat.';
+  else if (o.speed < 1.5) bad = 'There is almost no movement. Is a person standing on the board?';
+  const old = load(), prev = old[old.length - 1], d = new Date(), two = v => String(v).padStart(2, '0');
+  const r = { date:`${two(d.getDate())}/${two(d.getMonth() + 1)} ${two(d.getHours())}:${two(d.getMinutes())}`, open:o.speed, closed:c.speed, leg:o.leg, area:o.area, areaC:c.area };
+  if (!bad) { old.push(r); try { localStorage.setItem('checks', JSON.stringify(old.slice(-50))); } catch {} }
+
+  const zo = zone(o.speed, LIMIT.open), zc = zone(c.speed, LIMIT.closed), legOk = Math.abs(o.leg - 50) <= 10;
+  const notes = [];
+  if (zo) notes.push('more movement than usual with eyes open'); if (zc) notes.push('more movement than usual with eyes closed');
+  if (!legOk) notes.push(`more weight on the ${o.leg > 50 ? 'left' : 'right'} leg`);
+  $('head').className = 'box' + (bad ? ' bad' : notes.length ? ' more' : '');
+  $('headT').textContent = bad ? 'Result not reliable' : notes.length ? 'Something to look at' : 'Steady standing';
+  $('headP').textContent = bad || (notes.length ? `This check shows ${notes.join(' and ')}. One check is not enough: rest and repeat it 2 more times.`
+    : 'The movement and the weight on both legs are in the usual area.');
+
+  const change = (now, key) => { if (!prev || bad) return ''; const diff = now - prev[key];
+    return Math.abs(diff) < LIMIT[key].real ? 'About the same as the last check.' : diff < 0 ? 'Steadier than the last check.' : 'More movement than the last check.'; };
+  const sway = (title, v, key, z) => { const l = LIMIT[key], max = l.high * 1.5;
+    return `<div class="box"><h2>${title}</h2><div class="word">${WORDS[z]}</div>${scale(v, [[l.usual, G], [l.high - l.usual, Y], [max - l.high, R]], max, 'steady', 'much movement')}<div class="muted">${change(v, key)}</div></div>`; };
+  $('cards').innerHTML = bad ? '' :
+    `<div class="box"><h2>Weight on the legs</h2><div class="word">Left ${o.leg.toFixed(0)} % · Right ${(100 - o.leg).toFixed(0)} %</div>
+     ${scale(100 - o.leg, [[40, Y], [20, G], [40, Y]], 100, 'left leg', 'right leg')}<div class="muted">${legOk ? 'About the same on both legs.' : 'Not equal. First check that the feet are on the marks.'}</div></div>` +
+    sway('Standing with eyes open', o.speed, 'open', zo) + sway('Standing with eyes closed', c.speed, 'closed', zc);
+
+  draw('p1', o.trail); draw('p2', c.trail);
+  const row = (name, a, b) => `<tr><td style="text-align:left">${name}</td><td>${a}</td><td>${b}</td></tr>`;
+  $('nums').innerHTML = row('', '<b>open</b>', '<b>closed</b>') + row('Sway speed (mm/s)', o.speed.toFixed(1), c.speed.toFixed(1)) +
+    row('Noise of the board, already removed (mm/s)', o.noise.toFixed(1), c.noise.toFixed(1)) + row('Sway area 95 % (mm²)', o.area.toFixed(0), c.area.toFixed(0)) +
+    row('Fast shaking, 1-3 Hz (mm)', o.fast.toFixed(2), c.fast.toFixed(2)) + row('Left leg (%)', o.leg.toFixed(0), c.leg.toFixed(0)) +
+    row('Closed / open', '', (c.speed / Math.max(o.speed, .1)).toFixed(1) + ' x') + row('Measurements per second', o.rate.toFixed(1), c.rate.toFixed(1)) + row('Zero moved (mm)', shift.toFixed(1), '');
+  table(); $('result').hidden = false;
+  go('idle'); $('step').textContent = ''; $('msg').textContent = 'Finished. Press Start for a new check.';
+}
+function table() {
+  const a = load();
+  $('saved').innerHTML = '<tr><th>date</th><th>open mm/s</th><th>closed mm/s</th><th>left leg</th></tr>' + a.slice(-8).reverse().map(r =>
+    `<tr><td>${r.date}</td><td>${r.open.toFixed(1)}</td><td>${r.closed.toFixed(1)}</td><td>${r.leg.toFixed(0)} %</td></tr>`).join('') +
+    (a.length >= 3 ? `<tr><th>average of last 3</th>${['open', 'closed', 'leg'].map(k => `<th>${mean(a.slice(-3).map(r => r[k])).toFixed(k === 'leg' ? 0 : 1)}</th>`).join('')}</tr>` : '');
+}
+$('clear').onclick = () => { if (confirm('Delete all saved checks in this browser?')) { localStorage.removeItem('checks'); table(); } };
+
+function draw(id, trail) {                            // 8 x 8 cm around the middle
+  const g = $(id).getContext('2d'), k = 5, P = v => 200 + v * k;
+  g.clearRect(0, 0, 400, 400); g.strokeStyle = '#e1e8e5'; g.lineWidth = 1;
+  for (let i = 0; i <= 400; i += 50) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 400); g.moveTo(0, i); g.lineTo(400, i); g.stroke(); }
+  g.strokeStyle = '#0b6b52'; g.lineWidth = 2.5; g.lineJoin = 'round'; g.beginPath(); trail.forEach(([x, y]) => g.lineTo(P(x), P(-y))); g.stroke();
+}
+</script>
+</body>
+</html>

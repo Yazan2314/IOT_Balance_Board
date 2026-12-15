@@ -12,7 +12,10 @@ MAIN PURPOSE: SMART HEALTH (team decision) — measure how the patient stands an
 after injury/stroke. The games are only an extra for motivation. Not a medical diagnosis.
 Health numbers: left/right %, front/back %, CoP, sway (path, speed, area), progress over time.
 
-Flow: board (4 cells) -> ESP32 -> Firebase RTDB -> Flutter app.
+Flow NOW (Yazan's decision 2026-12-15, no Firebase): board (4 cells) -> ESP32 -> its OWN Wi-Fi network
+"Physio-Board" -> web page on the phone (http://192.168.4.1). Old plan was ESP32 -> Firebase RTDB ->
+Flutter app; the team still has to agree / ask the lecturer if cloud + Flutter are required (story 4
+needs a cloud). The working-on-paper Firebase firmware is in git commit 7043668.
 
 ## Deadlines
 - POC: 2026-12-22. Clean, reliable MVP only.
@@ -63,20 +66,44 @@ x = (W/2) * ((FR+BR) - (FL+BL)) / total, y = (L/2) * ((FL+FR) - (BL+BR)) / total
 
 ## Files
 - `ESP32/cell_test/cell_test.ino` — ESP32 test firmware. Reads all 4 HX711 with a shared SCK,
-  no library, prints 5x per second: `1 FL: <value-zero> (raw <raw>)   2 FR: ...`.
+  no library, all 4 on the same clock pulses, prints ~10x per second: `1 FL: <value-zero> (raw <raw>)   2 FR: ...`.
   Prints `NO SIGNAL` (DT never ready: power/DT/SCK wire) or `FULL SCALE` (cell wiring).
   Sends `t` over serial = tare.
+- `ESP32/physio_board/physio_board.ino` — MAIN FIRMWARE. Core 1 measures and runs the 30 s test, core 0 is the
+  Wi-Fi access point + web server: `/` home, `/test`, `/game`, `/data`, `/test/status`, `/test/start`,
+  `/tare`, `/clear`. Last 50 results are kept in flash. Serial keys: t = tare, p = Wi-Fi password,
+  j = print the JSON the phone gets. The Wi-Fi password is random, made by the ESP32 on first start.
+  Still prints the cell_test lines, so the PC page works over USB too.
+- `ESP32/physio_board/home.html` — phone home page (live + raw numbers, Set zero). `/test` and `/game` are the
+  same files as `live_demo/test.html` and `live_demo/game.html`. After changing a page run
+  `ESP32/physio_board/make_pages.py` (writes `pages.h`) and upload again.
+- NEVER put passwords in ESP32/SECRETS.h of the team repo: it is tracked by git and the repo is PUBLIC.
 - `live_demo/server.py` — PC tool (Python 3.12 + pyserial). Reads the ESP32 over USB,
   serves a live page at http://localhost:8765. No calibration: load is in HX711 counts,
   zero is automatic (taken at start, then slowly follows drift while the board is empty).
   Computes left/right %, front/back %, CoP (mm) and sway. `python server.py --fake`
   runs without a board (simulated person). START IT WITH NOBODY ON THE BOARD.
 - `live_demo/index.html` — the live page (top view with CoP dot, bars, corners, chart).
-- `live_demo/test.html` — MAIN FEATURE: 30 s balance test at http://localhost:8765/test. 3 s get ready,
+- `live_demo/check.html` — MAIN HEALTH FEATURE (2026-12-15) at /check, PC and phone. Empty board (own zero + own noise)
+  -> step on -> eyes open 30 s -> eyes closed 30 s -> step off (zero again). All maths in the page, from raw numbers.
+  3 Hz zero-delay low-pass, board noise removed: real = sqrt(v^2 - noise^2). If the zero moved by more than 5 % leg
+  weight, the result is "not reliable" (board fault, not the patient). Limits in `LIMIT`: usual 13 / 19 mm/s = healthy
+  young adults mean + 2 SD; high 20 / 33 = stroke mean + 1 SD and real change 6.1 / 9.5 mm/s: Gasq 2014 (PMC3999988).
+  Zero first + low-pass idea: Leach 2014, Wii board (PMC4239899). Tremor is 3-7 Hz (Rezvanian 2018, PMC5948859): we CANNOT
+  measure it at 10 readings/s; HX711 can do 80/s with its RATE pin. Limits are a guide until tested on healthy people.
+  Known fault: the zero of the cells can jump (seen 640,000 counts on a probably empty board). Use Set zero (/tare).
+- `live_demo/test.html` — short version: 30 s balance test at http://localhost:8765/test. 3 s get ready,
   30 s recording, stops if the patient steps off or a cell fails. Result: L/R %, F/B %, sway speed and
   area. server.py does the recording and saves to `live_demo/results.json` (health data: never commit).
-- `live_demo/game.html` — balance game at http://localhost:8765/game: move the ball with your
-  weight into green targets, hold to score, 60 s round, pauses when you step off (stories 1, 8).
+- `live_demo/game.html` — CIRCLES EXERCISE (smart health game, Yazan 2026-12-15) at http://localhost:8765/game:
+  60 s, circles in 13 fixed places (4 sides near the edge, 4 corners, 4 half-way, centre), mixed order, sides first.
+  The play area is 2:1 like the board; the ball movement is magnified (SIDE_MM, FRONT_MM = mm to the edge).
+  HEALTH RESULT = HOW THE PATIENT MOVED, NOT THE POINTS (Yazan's decision): reach to each side (mm), straightness
+  (direct line / real path, %), speed (mm/s), shaking inside a circle (mm/s), path picture, weight per leg at the
+  start. Pauses on step-off or cell fault. "Set centre" = average of 2 s standing becomes the middle (ball only).
+  Last 50 games are saved in the browser (localStorage key `moves`), not on the board.
+  WEIGHT PER LEG = 50 -/+ x / 170 mm (feet distance), NOT the left/right % of the cells (cells are 640 mm apart,
+  so one leg only gives ~63/37). All pages convert with `leftLeg()`; the ESP32, server.py and saved results keep the cell %.
 - `live_demo/game3d.html` — 3D version at http://localhost:8765/game3d (three.js from CDN, needs
   internet): the board tilts with your lean, a ball rolls, collect gems. Arrow keys = test.
 - `live_demo/stand.html` — 3D model of the real board at http://localhost:8765/stand with WHERE TO

@@ -7,3 +7,5 @@ secrets.h
 google-services.json
 # balance test results = health data, never in the repo
 live_demo/results.json
+# password of the board Wi-Fi
+wifi_password.txt

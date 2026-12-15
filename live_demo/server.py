@@ -228,7 +228,8 @@ def test_status():
         old = [{k: v for k, v in r.items() if k != "trail"} for r in results]
         return {"state": test["state"], "reason": test["reason"], "left": max(0, left),
                 "results": old, "trail": results[-1]["trail"] if results else [],
-                "on_board": compute()["on_board"], "cfg": cfg, "fake": FAKE,
+                "on_board": compute()["on_board"], "cfg": cfg,
+                "cells_ok": all(c["status"] == "ok" for c in cells), "fake": FAKE,
                 "age": now - link["t"]}
 
 
@@ -297,7 +298,16 @@ class Handler(BaseHTTPRequestHandler):
             save_cfg()
             cop_hist.clear()
             self.send({"ok": True})
-        elif u.path == "/test":                       # 30-second balance test (main feature)
+        elif u.path == "/check":                      # balance check: eyes open + closed (main feature)
+            self.send((HERE / "check.html").read_bytes(), "text/html; charset=utf-8")
+        elif u.path == "/tare":                       # set zero: the board must be empty
+            busy = test["state"] in ("ready", "running")
+            if not busy:
+                for c in cells:
+                    c["zero"] = c["raw"]
+                cop_hist.clear()
+            self.send({"error": "Wait until the test is finished." if busy else ""})
+        elif u.path == "/test":                       # 30-second balance test (short version)
             self.send((HERE / "test.html").read_bytes(), "text/html; charset=utf-8")
         elif u.path == "/test/start":
             self.send({"error": test_start()})

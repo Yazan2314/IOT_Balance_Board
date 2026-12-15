@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Physio-Board</title>
+<style>
+  body { margin:0; background:#f3f6f5; color:#17231f; font-family:system-ui,sans-serif; line-height:1.45; }
+  main { max-width:640px; margin:0 auto; padding:20px 16px 40px; }
+  h1 { margin:0; } h2 { margin:26px 0 8px; font-size:1.1rem; }
+  .muted { color:#52635c; }
+  .alert { color:#a82a20; font-weight:700; min-height:1.5em; }
+  a.btn, button { display:block; box-sizing:border-box; width:100%; text-align:center; font:inherit; font-weight:700; padding:14px; margin-top:10px; border-radius:10px; border:1px solid #0b6b52; background:#fff; color:#0b6b52; text-decoration:none; cursor:pointer; }
+  a.main { background:#0b6b52; color:#fff; font-size:1.2rem; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .card { background:#fff; border:1px solid #d5dfda; border-radius:12px; padding:12px; }
+  .card b { display:block; font-size:1.5rem; font-variant-numeric:tabular-nums; }
+  .bad { border-color:#c5372c; background:#fdeceb; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Physio-Board</h1>
+  <div class="alert" id="msg" role="status">Connecting…</div>
+  <a class="btn main" href="/check">Balance check (2 min)</a>
+  <a class="btn" href="/test">Short test (30 s)</a>
+  <a class="btn" href="/game">Circles exercise (60 s)</a>
+
+  <h2>Live numbers</h2>
+  <div class="two">
+    <div class="card">Left / right leg<b id="lr">–</b></div>
+    <div class="card">Front / back<b id="fb">–</b></div>
+  </div>
+
+  <h2>The 4 load cells (raw numbers)</h2>
+  <div class="two" id="cells"></div>
+  <button id="tare">Set zero (board must be empty)</button>
+
+  <h2 id="stand">Where to stand</h2>
+  <div class="muted">Measure from the left edge and the back edge of the board. Left foot centre: 28.5 cm.
+    Right foot centre: 45.5 cm. Heels: 7 cm from the back edge. Use the same place for every test.</div>
+  <button id="clear">Delete all saved results</button>
+</main>
+<script>
+// Asks the board for its newest numbers 5x per second
+const $ = id => document.getElementById(id);
+const NAMES = ['Front-left · cell 2', 'Front-right · cell 3', 'Back-left · cell 1', 'Back-right · cell 4'];
+$('cells').innerHTML = NAMES.map(n => `<div class="card">${n}<b>–</b></div>`).join('');
+// Weight on the left leg in %. The cells are far apart (640 mm) but the feet are only 170 mm apart,
+// so the left/right % of the cells looks smaller than the real difference between the legs.
+const FEET_MM = 170;
+const leftLeg = (cellPct, cellsMm) => cellPct == null ? null : Math.max(0, Math.min(100, 50 + (cellPct - 50) * cellsMm / FEET_MM));
+const split = p => p == null ? '–' : `${p.toFixed(0)} / ${(100 - p).toFixed(0)} %`;
+
+async function poll() {
+  try {
+    const d = await (await fetch('/data')).json();
+    const broken = d.cells.some(c => c.status !== 'ok');
+    $('msg').textContent = broken ? 'A load cell is not working. Check its wires.'
+      : d.on_board ? '' : 'Nobody is on the board.';
+    $('lr').textContent = split(leftLeg(d.left_pct, d.cfg.width_mm)); $('fb').textContent = split(d.front_pct);
+    d.cells.forEach((c, i) => {
+      const card = $('cells').children[i];
+      card.classList.toggle('bad', c.status !== 'ok');
+      card.lastElementChild.textContent = c.status === 'ok' ? c.raw : c.status;
+    });
+  } catch { $('msg').textContent = 'No connection to the board. Check the Wi-Fi.'; }
+  setTimeout(poll, 200);
+}
+poll();
+$('tare').onclick = async () => alert((await (await fetch('/tare')).json()).error || 'Zero is set.');
+$('clear').onclick = async () => { if (confirm('Delete ALL saved test results? This cannot be undone.')) await fetch('/clear'); };
+</script>
+</body>
+</html>

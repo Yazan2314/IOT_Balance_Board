@@ -38,7 +38,7 @@
 <body>
 <main>
   <div class="row" style="justify-content:space-between">
-    <h1>Physio-Board, live</h1> <a href="/test" style="color:var(--accent);font-weight:700">Balance test (30 s)</a>
+    <h1>Physio-Board, live</h1> <a href="/check" style="color:var(--accent);font-weight:700">Balance check (2 min)</a> <a href="/test" style="color:var(--accent);font-weight:700">Balance test (30 s)</a> <a href="/game" style="color:var(--accent);font-weight:700">Circles exercise (60 s)</a>
     <span class="status" id="status">connecting…</span>
   </div>
 
@@ -51,7 +51,7 @@
       <div><span class="big" id="total">—</span> <span class="unit" id="unit">kg total</span></div>
       <div class="alert" id="alert"></div>
       <div>
-        <h2>Left / Right</h2>
+        <h2>Left / Right leg (feet 17 cm apart)</h2>
         <div class="split"><div id="lbar" style="background:#6fb7ff;width:50%">L</div><div id="rbar" style="background:var(--accent);width:50%">R</div></div>
       </div>
       <div>
@@ -178,7 +178,7 @@ async function tick() {
     $('s' + i).className = 's' + (c.status !== 'ok' ? ' bad' : '');
   });
 
-  const L = d.left_pct, F = d.front_pct;
+  const L = leftLeg(d.left_pct, d.cfg.width_mm), F = d.front_pct;
   $('lbar').style.width = (L ?? 50) + '%'; $('rbar').style.width = (L == null ? 50 : 100 - L) + '%';
   $('lbar').textContent = L == null ? 'L' : 'L ' + L.toFixed(0) + '%';
   $('rbar').textContent = L == null ? 'R' : 'R ' + (100 - L).toFixed(0) + '%';
@@ -201,6 +201,10 @@ async function tick() {
   if (d.total != null) { hist.push(d.total / 1000); if (hist.length > 200) hist.shift(); }
   drawTop(d); drawChart();
 }
+// Weight on the left leg in %. The cells are far apart (640 mm) but the feet are only 170 mm apart,
+// so the left/right % of the cells looks smaller than the real difference between the legs.
+const FEET_MM = 170;
+const leftLeg = (cellPct, cellsMm) => cellPct == null ? null : Math.max(0, Math.min(100, 50 + (cellPct - 50) * cellsMm / FEET_MM));
 setInterval(tick, 200);
 </script>
 </body>
