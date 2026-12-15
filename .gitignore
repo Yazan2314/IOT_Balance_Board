@@ -5,3 +5,5 @@ __pycache__/
 secrets.h
 *.env
 google-services.json
+# balance test results = health data, never in the repo
+live_demo/results.json

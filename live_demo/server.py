@@ -119,6 +119,7 @@ def add_cop_sample():
     r = compute()
     now = time.time()
     with lock:
+        test_sample(now, r)
         if r["cop"]:
             cop_hist.append((now, *r["cop"]))
         while cop_hist and now - cop_hist[0][0] > SWAY_WINDOW:
@@ -128,6 +129,11 @@ def add_cop_sample():
 def sway():
     with lock:
         h = list(cop_hist)
+    return sway_numbers(h)
+
+
+def sway_numbers(h):
+    """Sway numbers from a list of (time, x_mm, y_mm)."""
     if len(h) < 5:
         return None
     path = sum(math.dist(a[1:], b[1:]) for a, b in zip(h, h[1:]))
@@ -142,6 +148,88 @@ def sway():
     area = math.pi * 5.991 * math.sqrt(det)          # 95% confidence ellipse, mm^2
     return {"path_mm": path, "speed_mm_s": path / dur, "area_mm2": area,
             "seconds": dur, "trail": [[round(p[1], 1), round(p[2], 1)] for p in h]}
+
+
+# ---------- 30-second balance test ----------
+READY_S = 3           # time to stand still before recording starts
+TEST_S = 30           # recording time
+MAX_GAP_S = 1.5       # no data for longer than this = test is not valid
+RESULTS = HERE / "results.json"      # health data: stays on this PC (in .gitignore)
+results = json.loads(RESULTS.read_text()) if RESULTS.exists() and not FAKE else []
+test = {"state": "idle", "reason": "", "t0": 0.0, "last": 0.0, "rows": []}   # idle/ready/running/done/stopped
+
+
+def test_start():
+    if time.time() - link["t"] > MAX_GAP_S or any(c["status"] != "ok" for c in cells):
+        return "No good data from the board. Check the cable and the 4 cells."
+    if not compute()["on_board"]:
+        return "Stand on the board first."
+    with lock:
+        if test["state"] in ("ready", "running"):
+            return "A test is already running."
+        now = time.time()
+        test.update(state="ready", reason="", t0=now, last=now, rows=[])
+    return ""
+
+
+def test_stop(reason):
+    test.update(state="stopped", reason=reason, rows=[])
+
+
+def test_sample(now, r):
+    """Called for every new measurement (lock is held)."""
+    if test["state"] not in ("ready", "running"):
+        return
+    if now - test["last"] > MAX_GAP_S:
+        return test_stop("The board stopped sending data.")
+    test["last"] = now
+    if r["total"] is None:
+        return test_stop("A load cell lost its signal.")
+    if not r["on_board"]:
+        return test_stop("You stepped off the board.")
+    t = now - test["t0"] - READY_S
+    if t < 0:
+        return
+    if t < TEST_S:
+        test["state"] = "running"
+        test["rows"].append((now, *r["cop"], r["left_pct"], r["front_pct"]))
+        return
+    test_finish()
+
+
+def test_finish():
+    rows = test["rows"]
+    s = sway_numbers([row[:3] for row in rows])
+    if s is None:
+        return test_stop("Not enough measurements.")
+    n = len(rows)
+    results.append({
+        "time": time.strftime("%Y-%m-%d %H:%M"),
+        "left_pct": round(sum(r[3] for r in rows) / n, 1),
+        "front_pct": round(sum(r[4] for r in rows) / n, 1),
+        "speed_mm_s": round(s["speed_mm_s"], 1),
+        "area_mm2": round(s["area_mm2"]),
+        "path_mm": round(s["path_mm"]),
+        "rate_hz": round((n - 1) / s["seconds"], 1),     # real measurements per second
+        "trail": s["trail"]})
+    if not FAKE:
+        RESULTS.write_text(json.dumps(results))
+    test.update(state="done", rows=[])
+
+
+def test_status():
+    with lock:
+        now = time.time()
+        if test["state"] in ("ready", "running") and now - test["last"] > MAX_GAP_S:
+            test_stop("The board stopped sending data.")
+        t = now - test["t0"] - READY_S
+        left = -t if test["state"] == "ready" else TEST_S - t
+        # the drawing is only needed for the newest result
+        old = [{k: v for k, v in r.items() if k != "trail"} for r in results]
+        return {"state": test["state"], "reason": test["reason"], "left": max(0, left),
+                "results": old, "trail": results[-1]["trail"] if results else [],
+                "on_board": compute()["on_board"], "cfg": cfg, "fake": FAKE,
+                "age": now - link["t"]}
 
 
 # ---------- serial readers ----------
@@ -170,7 +258,7 @@ def fake_reader():
     t0 = time.time()
     while True:
         t = time.time() - t0
-        on = (t % 30) > 4                        # steps off for 4 s every 30 s
+        on = (t % 60) > 4                        # steps off for 4 s every 60 s
         x = 0.25 + 0.15 * math.sin(t * 0.7) + random.gauss(0, 0.02)   # -1 left .. +1 right
         y = 0.1 * math.sin(t * 1.1) + random.gauss(0, 0.02)          # -1 back .. +1 front
         w = 70 if on else 0
@@ -209,6 +297,12 @@ class Handler(BaseHTTPRequestHandler):
             save_cfg()
             cop_hist.clear()
             self.send({"ok": True})
+        elif u.path == "/test":                       # 30-second balance test (main feature)
+            self.send((HERE / "test.html").read_bytes(), "text/html; charset=utf-8")
+        elif u.path == "/test/start":
+            self.send({"error": test_start()})
+        elif u.path == "/test/status":
+            self.send(test_status())
         elif u.path == "/game":
             self.send((HERE / "game.html").read_bytes(), "text/html; charset=utf-8")
         elif u.path == "/stand":

@@ -8,7 +8,8 @@ minimal and commented so every team member can explain it at the demo.
 ## What the project is
 A rehab balance board. A patient stands on a wooden board with 4 load cells under it.
 The ESP32 reads the 4 cells and computes the weight split and the centre of pressure (CoP).
-Goal: health — help patients train balance after injury/stroke. Not a medical diagnosis.
+MAIN PURPOSE: SMART HEALTH (team decision) — measure how the patient stands and show progress
+after injury/stroke. The games are only an extra for motivation. Not a medical diagnosis.
 Health numbers: left/right %, front/back %, CoP, sway (path, speed, area), progress over time.
 
 Flow: board (4 cells) -> ESP32 -> Firebase RTDB -> Flutter app.
@@ -71,6 +72,9 @@ x = (W/2) * ((FR+BR) - (FL+BL)) / total, y = (L/2) * ((FL+FR) - (BL+BR)) / total
   Computes left/right %, front/back %, CoP (mm) and sway. `python server.py --fake`
   runs without a board (simulated person). START IT WITH NOBODY ON THE BOARD.
 - `live_demo/index.html` — the live page (top view with CoP dot, bars, corners, chart).
+- `live_demo/test.html` — MAIN FEATURE: 30 s balance test at http://localhost:8765/test. 3 s get ready,
+  30 s recording, stops if the patient steps off or a cell fails. Result: L/R %, F/B %, sway speed and
+  area. server.py does the recording and saves to `live_demo/results.json` (health data: never commit).
 - `live_demo/game.html` — balance game at http://localhost:8765/game: move the ball with your
   weight into green targets, hold to score, 60 s round, pauses when you step off (stories 1, 8).
 - `live_demo/game3d.html` — 3D version at http://localhost:8765/game3d (three.js from CDN, needs
@@ -100,8 +104,9 @@ Next (POC):
 1. Firmware: filter (light, tunable), compute total / L-R % / F-B % / CoP on the ESP32.
 2. Firebase RTDB: ESP32 writes `/live` ~5x per second, reads `/commands` (tare, start, stop).
    Team members type Wi-Fi/Firebase passwords themselves.
-3. Flutter app: debug screen (story 10), simple game (story 1), Tare button (story 2),
-   step-off pause (story 8).
+3. Flutter app, in this order: balance test (stand still 30 s -> result: L/R %, F/B %, sway),
+   debug screen (story 10), Tare button (story 2), step-off pause + alert (story 8),
+   then the simple game (story 1, still an official POC story).
 4. Real-board tests and demo script.
 
 ## Rules
