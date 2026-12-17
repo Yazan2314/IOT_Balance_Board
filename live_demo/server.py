@@ -10,6 +10,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 import serial
+import firebase_admin
+from firebase_admin import credentials, firestore
 
 PORT_NAME = "COM4"    # fallback only: find_port() picks the ESP32's USB chip (CP210x) by itself
 
@@ -22,6 +24,23 @@ def find_port():
             return p.device
     return PORT_NAME
 HERE = Path(__file__).parent
+# ---------- Firebase connection ----------
+FIREBASE_KEY = (
+    Path.home()
+    / "AppData" / "Local" / "PhysioBoard"
+    / "firebase-service-account.json"
+)
+
+firebase_db = None
+
+try:
+    firebase_cred = credentials.Certificate(str(FIREBASE_KEY))
+    firebase_app = firebase_admin.initialize_app(firebase_cred)
+    firebase_db = firestore.client(firebase_app)
+    print(f"[Firebase] Connected to project: {firebase_app.project_id}")
+except Exception as e:
+    print(f"[Firebase] Initialization failed; cloud uploads disabled: {e}")
+
 CAL = HERE / "cal.json"          # only stores the board size now
 NAMES = ["FL", "FR", "BL", "BR"]
 SWAY_WINDOW = 10.0    # seconds of CoP used for sway numbers
@@ -155,7 +174,7 @@ READY_S = 3           # time to stand still before recording starts
 TEST_S = 30           # recording time
 MAX_GAP_S = 1.5       # no data for longer than this = test is not valid
 RESULTS = HERE / "results.json"      # health data: stays on this PC (in .gitignore)
-results = json.loads(RESULTS.read_text()) if RESULTS.exists() and not FAKE else []
+results = json.loads(RESULTS.read_text()) if RESULTS.exists() else []
 test = {"state": "idle", "reason": "", "t0": 0.0, "last": 0.0, "rows": []}   # idle/ready/running/done/stopped
 
 
@@ -196,7 +215,27 @@ def test_sample(now, r):
         return
     test_finish()
 
+def upload_result_to_firebase(result):
+    if firebase_db is None:
+        return
 
+    try:
+        cloud_result = dict(result)
+
+        # Firestore Standard does not support nested arrays.
+        # Convert [[x, y], ...] into [{"x": x, "y": y}, ...].
+        cloud_result["trail"] = [
+            {"x": point[0], "y": point[1]}
+            for point in result.get("trail", [])
+        ]
+
+        doc_ref = firebase_db.collection("test_results").document()
+        doc_ref.set(cloud_result)
+
+        print(f"[Firebase] Uploaded test result: {doc_ref.id}")
+
+    except Exception as e:
+        print(f"[Firebase] Upload failed: {e}")
 def test_finish():
     rows = test["rows"]
     s = sway_numbers([row[:3] for row in rows])
@@ -212,8 +251,15 @@ def test_finish():
         "path_mm": round(s["path_mm"]),
         "rate_hz": round((n - 1) / s["seconds"], 1),     # real measurements per second
         "trail": s["trail"]})
-    if not FAKE:
-        RESULTS.write_text(json.dumps(results))
+    RESULTS.write_text(json.dumps(results))
+
+    # Upload in the background so the test interface is not blocked.
+    threading.Thread(
+        target=upload_result_to_firebase,
+        args=(results[-1].copy(),),
+        daemon=True
+    ).start()
+
     test.update(state="done", rows=[])
 
 
@@ -288,7 +334,31 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
-        if u.path == "/data":
+        if u.path == "/api/cloud-history":
+            if firebase_db is None:
+                self.send({"error": "Firebase is not connected."})
+                return
+
+            try:
+                docs = (
+                    firebase_db.collection("test_results")
+                    .order_by("time", direction=firestore.Query.DESCENDING)
+                    .stream()
+                )
+
+                cloud_results = []
+                for doc in docs:
+                    result = doc.to_dict() or {}
+                    result["id"] = doc.id
+                    cloud_results.append(result)
+
+                self.send({"results": cloud_results})
+
+            except Exception as e:
+                print(f"[Firebase] Cloud history read failed: {e}")
+                self.send({"error": "Could not load cloud history from Firebase."})
+
+        elif u.path == "/data":
             r = compute()
             r.update(cells=cells, link=link, age=time.time() - link["t"], cfg=cfg,
                      sway=sway(), fake=FAKE)
@@ -309,6 +379,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send({"error": "Wait until the test is finished." if busy else ""})
         elif u.path == "/test":                       # 30-second balance test (short version)
             self.send((HERE / "test.html").read_bytes(), "text/html; charset=utf-8")
+        elif u.path == "/cloud-history":
+            self.send((HERE / "cloud_history.html").read_bytes(), "text/html; charset=utf-8")
         elif u.path == "/test/start":
             self.send({"error": test_start()})
         elif u.path == "/test/status":
