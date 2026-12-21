@@ -1,11 +1,21 @@
-ESP32/SECRETS.h# course slides / proposal (team ID numbers) - never in the repo
+ESP32/SECRETS.h
+
+# Course slides and documents
 *.pdf
+
+# Python
 __pycache__/
 *.pyc
+.venv/
+
+# Secrets and credentials
 secrets.h
 *.env
 google-services.json
-# balance test results = health data, never in the repo
+firebase-service-account.json
+
+# Balance test results - private health data
 live_demo/results.json
-# password of the board Wi-Fi
+
+# Board Wi-Fi password
 wifi_password.txt

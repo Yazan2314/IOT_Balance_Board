@@ -16,10 +16,15 @@ Key features include real-time CoP tracking, offline data logging with automatic
 - Assets: link to 3D printed parts, Audio files used in this project, Fritzing file for connection diagram (FZZ format) etc.
 
 ## ESP32 SDK version used in this project: 
-[To be updated during development]
+esp32:esp32 core 2.0.17 (board "ESP32 Dev Module")
 
 ## Arduino/ESP32 libraries used in this project:
-- [To be updated]
+- WiFi, WebServer, Preferences: all come with the ESP32 core, nothing extra to install.
+- HX711: no library, our own code reads the 4 cells on one shared clock pin.
+
+Python packages for the PC tool (`live_demo/server.py`), listed in `requirements.txt`:
+- pyserial: reads the ESP32 over USB.
+- firebase-admin: saves and loads the test history in Firestore.
 
 ## Connection diagram:
 [Will be added later in the semester]
@@ -32,7 +37,7 @@ https://icst.cs.technion.ac.il/
 
 ## Try it now (current state)
 1. Upload `ESP32/cell_test/cell_test.ino` to the ESP32 (board "ESP32 Dev Module").
-2. Install Python 3 and `pip install pyserial`.
+2. Install Python 3 and run `pip install -r requirements.txt`.
 3. With **nobody on the board**, run `python live_demo/server.py` (no board: add `--fake`).
 4. Open http://localhost:8765 (numbers), http://localhost:8765/game (2D game),
    http://localhost:8765/game3d (3D game).
