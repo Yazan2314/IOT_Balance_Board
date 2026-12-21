@@ -581,6 +581,11 @@ const therapistPath = location.pathname === '/therapist';
 function layout(title, body, kind='patient') {
   const practice = kind === 'practice';
   const staff = kind === 'staff';
+  // Reloading a handed-over screen should keep the patient in their own view.
+  if (!document.documentElement.hasAttribute('data-standalone')) {
+    const path = staff ? '/therapist' : '/patient';
+    if (location.pathname !== path) history.replaceState(null,'',path);
+  }
   document.title = title + ' | Physio Board';
   $('announcement').textContent='';
   $('top').innerHTML = `<div class="bar">${wordmark}
