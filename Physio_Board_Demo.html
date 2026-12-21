@@ -1,0 +1,1106 @@
+<!doctype html>
+<html lang="en" data-standalone data-demo="yes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fafbf8">
+<link rel="icon" href="data:,">
+<title>Physio Board</title>
+<style>* {box-sizing:border-box}
+:root {
+  --ink:#142f2e; --muted:#526863; --teal:#086552; --deep:#064e41;
+  --line:#d8e2dc; --mint:#def1e7; --pale:#edf6f0; --paper:#fbfcf9;
+  font: 17px/1.48 "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  color:var(--ink); background:var(--paper); font-synthesis:none;
+}
+body,h1,h2,p,ol {margin:0}
+button,select,input {font:inherit;color:inherit;min-width:0}
+button,select,input[type=checkbox],summary {cursor:pointer}
+button,select,input {min-height:46px;border:1px solid transparent;border-radius:9px}
+button {display:inline-flex;align-items:center;justify-content:center;gap:10px;background:transparent;
+  padding:9px 17px;font-weight:620;text-align:center;line-height:1.3}
+button:disabled {opacity:.5;cursor:default}
+button:not(:disabled):hover, summary:hover {background-color:var(--pale)}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible {
+  outline:3px solid #ab461c; outline-offset:3px}
+[hidden] {display:none!important}
+.skip,.sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip:focus {clip-path:none;inset:8px auto auto 8px;background:white;z-index:2;padding:12px;width:auto;height:auto}
+.primary {color:white;background:var(--teal);min-height:54px;padding:13px 24px}
+.primary:not(:disabled):hover {background:var(--deep)}
+.outline {background:white;border-color:#afbeb7;min-height:49px}
+.quiet {color:var(--teal);padding:9px;font-size:.92rem}
+.square {min-width:44px;min-height:44px}
+.full {width:100%}
+.grow {flex:1;min-width:0}
+svg {flex:none;vertical-align:middle}
+.row, .bar, .bar-end, .brand, nav, .title, .footline, .plan-row, .week, .milestones,.actions,.award {
+  display:flex;align-items:center;gap:16px}
+.row,.bar,.title,.week,.milestones {justify-content:space-between}
+#top {border-bottom:1px solid var(--line);background:white}
+.bar {margin:auto;max-width:1280px;padding:0 40px;min-height:78px}
+.brand {font-size:1.27rem;font-weight:730;letter-spacing:-.05em;gap:11px;white-space:nowrap}
+nav {gap:30px;align-self:stretch}
+nav button {font-size:.95rem;padding:6px 4px;border-radius:0;border:0;
+  border-bottom:3px solid transparent;border-top:3px solid transparent;color:var(--muted)}
+nav button[aria-current] {color:var(--teal);border-bottom-color:var(--teal)}
+.bar-end {gap:20px}
+.demo {display:inline-block;border-radius:5px;padding:5px 9px;font-size:.76rem;font-weight:680;
+  background:#fff0d9;color:#7c4214;white-space:nowrap}
+.staff-label {margin-right:auto;border-left:1px solid var(--line);padding-left:19px;color:var(--muted)}
+#warning {background:#ffeadb;text-align:center;padding:10px;color:#7b3312}
+main {margin:auto;max-width:1150px;padding:48px 40px 65px;outline:none;overflow-wrap:anywhere}
+h1,h2 {line-height:1.14;letter-spacing:-.045em;font-weight:660}
+h1 {font-size:clamp(2.05rem,4vw,3rem)}
+h2 {font-size:1.52rem;letter-spacing:-.035em}
+strong,b {font-weight:650}
+small,.muted,.note,.empty {color:var(--muted)}
+small {font-size:.84rem;display:block;font-weight:450;line-height:1.48}
+.note,.empty {font-size:.9rem;margin-top:15px}
+.eyebrow {font-size:.76rem;text-transform:uppercase;letter-spacing:.105em;color:var(--teal);
+  font-weight:710;margin-bottom:10px}
+.title {margin-bottom:32px}
+.today {display:grid;grid-template-columns:1.25fr 1fr;gap:clamp(32px,5vw,76px)}
+#preview {background:var(--mint);border-radius:20px;padding:30px;display:flex;align-items:center;
+  justify-content:center;flex-direction:column;text-align:center;min-height:410px}
+#preview h2 {font-size:1.86rem;margin-bottom:7px}
+#preview p {color:#304d45;font-size:1.05rem}
+.preview-art {display:block;width:100%;max-width:490px;margin:10px auto 28px}
+.routine {align-self:center}
+.routine h2 {font-size:1.8rem;margin-bottom:6px}
+.plan-list {margin:22px 0}
+.plan-row {text-align:left;width:100%;padding:14px 12px;gap:18px;border-radius:0;border-bottom:1px solid var(--line);
+  font-weight:500;line-height:1.45;justify-content:start}
+.plan-row svg {color:var(--teal)}
+.plan-row small {margin-top:3px}
+.num {font-size:.79rem;letter-spacing:.04em;color:var(--muted);font-variant-numeric:tabular-nums}
+.plan-row[aria-pressed=true] {box-shadow:inset 3px 0 var(--teal);background:var(--pale);border-color:transparent;border-radius:0 8px 8px 0}
+.routine>small {margin:12px auto 0;text-align:center;max-width:360px}
+.week,.footline {border-top:1px solid var(--line);padding:22px 0}
+.today+.week {margin-top:38px}
+.week strong,.footline strong {display:block;margin-bottom:3px}
+.week ol,.milestones ol,.chart {list-style:none;padding:0}
+.week ol,.milestones ol {display:flex;gap:9px}
+.week li,.milestones li {display:flex;align-items:center;justify-content:center;background:#eef1ee;border:1px solid #d9e1dd;
+  width:39px;height:39px;border-radius:50%;font-size:.82rem;font-weight:620;color:var(--muted)}
+.week li.earned,.milestones li.earned {background:var(--teal);color:white;border-color:var(--teal)}
+.week .current-day {border:2px solid var(--teal);color:var(--teal)}
+.footline>svg {color:var(--teal)}
+.milestones {background:var(--mint);padding:28px 30px;border-radius:14px}
+.milestones li {background:var(--paper);width:48px;height:48px}
+.milestones p {margin-top:6px}
+.columns {display:grid;grid-template-columns:1fr 1.12fr;gap:clamp(28px,4vw,70px);margin-top:38px}
+.columns>section,article,aside {min-width:0}
+.columns h2 {margin-bottom:14px}
+.columns .muted {font-size:.9rem;margin-bottom:22px}
+.best,.outcome {display:flex;align-items:center;gap:13px;padding:19px 0;border-top:1px solid var(--line)}
+.best>strong,.outcome>strong {margin-left:auto;text-align:right;color:var(--teal)}
+.best>svg,.outcome>svg {color:var(--teal)}
+.visit {border-top:1px solid var(--line)}
+summary {display:grid;grid-template-columns:1.25fr 1fr 1fr auto;gap:10px;align-items:center;list-style:none;
+  padding:15px 2px;font-weight:570;font-size:.94rem}
+summary::-webkit-details-marker {display:none}
+details[open] summary svg {transform:rotate(180deg)}
+.detail {padding:0 12px 13px;background:var(--pale);font-size:.88rem}
+.detail .outcome {padding:12px 0}
+.staff {display:grid;grid-template-columns:240px minmax(0,1fr);gap:42px;
+  max-width:1280px;font-size:.94rem;padding-top:35px}
+.staff h2 {font-size:1.25rem}
+.staff h1 {font-size:2.3rem}
+.staff aside {border-right:1px solid var(--line);padding-right:22px}
+.search {position:relative;margin:15px 0}
+.search svg {position:absolute;top:14px;left:12px;color:var(--muted)}
+input,select {background:white;border-color:#b3c3bb;padding:8px 12px;width:100%}
+input::placeholder {color:#60736d}
+.search input {padding-left:38px;font-size:16px}
+.filters {display:flex;border-bottom:1px solid var(--line);margin-bottom:9px}
+.filters button {font-size:.9rem;flex:1;padding:5px;color:var(--muted);border-radius:0}
+.filters [aria-pressed=true] {border-bottom:2px solid var(--teal);color:var(--teal)}
+#roster {margin-bottom:24px}
+#roster button {justify-content:flex-start;width:100%;padding:13px 9px;text-align:left;overflow-wrap:anywhere}
+#roster button svg {margin-left:auto}
+#roster [aria-pressed=true] {background:var(--mint)}
+.initial {display:grid;place-items:center;width:33px;height:33px;border-radius:50%;border:1px solid #bbd7ca;
+  background:white;color:var(--teal);flex:none}
+.staff small {font-size:.81rem}
+.staff .muted {margin:10px 0 26px}
+.prescription {background:#eef5f0;padding:17px 22px 22px;border-radius:12px}
+.prescription h2 small {display:inline-block;letter-spacing:0;margin-left:12px}
+.plan-compact {display:flex;gap:10px;flex-wrap:wrap;margin-top:11px}
+.plan-compact .plan-row {width:auto;flex:1;min-width:156px;gap:10px;border:0;padding:4px 0}
+.plan-compact .num {display:none}
+.staff .week {border-top:0;border-bottom:1px solid var(--line)}
+.staff .week li {width:31px;height:31px}
+.staff .week ol {gap:6px}
+.staff .columns {margin-top:27px;gap:36px}
+.staff .bottom {margin-top:35px;border-top:1px solid var(--line);padding-top:14px}
+#series {font-size:.93rem}
+.delta {margin:17px 0;color:var(--teal);font-weight:620}
+.chart {margin-bottom:16px}
+.chart li {display:grid;align-items:center;grid-template-columns:55px 1fr auto;gap:11px;
+  padding:7px 0;font-variant-numeric:tabular-nums;font-size:.81rem}
+.track,.meter {background:#e1e9e4;border-radius:8px;overflow:hidden;height:10px}
+.track span,.meter div {display:block;background:var(--teal);height:100%;border-radius:8px}
+dialog {width:min(550px,95vw);padding:26px;max-height:94dvh;border:0;border-radius:16px;color:var(--ink)}
+dialog::backdrop {background:#0e292775}
+dialog p {font-size:.9rem;color:var(--muted);margin:10px 0 18px}
+#dialogTitle {overflow-wrap:anywhere}
+#error {color:#9e3410}
+.actions {justify-content:flex-end;gap:12px}
+.fields,.effort {display:flex;gap:12px}
+.field,.fields label {display:block;font-size:.87rem;font-weight:600;flex:1;min-width:0}
+.field {margin-top:16px}
+.field input,.field select,.fields select {font-weight:460;font-size:16px;margin-top:6px}
+.choice {border-top:1px solid var(--line);padding:9px 0;margin-top:11px}
+.choice small {margin-top:5px}
+.choice label {font-weight:620}
+.choice .row label {display:flex;align-items:center;gap:10px;cursor:pointer}
+input[type=checkbox] {width:21px;height:21px;margin:0;accent-color:var(--teal)}
+.practice {max-width:910px;padding-top:28px}
+.play-heading h1 {font-size:clamp(1.8rem,4vw,2.4rem)}
+.timer {text-align:right;flex:none;line-height:1.1}
+.timer strong {font-size:2.1rem;font-variant-numeric:tabular-nums;letter-spacing:-.045em}
+.meter {margin:20px 0 15px;height:7px}
+.feedback {min-height:42px;margin-bottom:10px}
+#cue {font-size:1.16rem}
+#points {color:var(--teal);font-variant-numeric:tabular-nums;font-weight:640}
+.field-wrap {background:var(--mint);border-radius:18px;position:relative;overflow:hidden}
+#field {display:block;width:100%;max-height:48vh;min-height:180px;user-select:none}
+[data-demo=yes] #field {touch-action:none;cursor:crosshair}
+.veil {position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;
+  background:var(--mint);text-align:center;padding:16px}
+.veil h2,.break h1 {margin-bottom:12px}
+.play-controls {margin-top:20px}
+.play-controls .primary {min-width:155px}
+.break,.recap {max-width:640px;margin:6vh auto 0}
+.break {max-width:535px}
+.up-next {display:flex;gap:20px;align-items:center;background:var(--mint);border-radius:14px;padding:28px;margin:32px 0}
+.up-next h2 {margin:6px 0 10px}
+.recap {margin-top:16px}
+.recap h1 {margin-bottom:8px}
+.results {margin:25px 0;border-bottom:1px solid var(--line)}
+.award {padding:12px 15px;margin-top:20px;background:var(--mint);font-weight:620;border-radius:8px}
+fieldset {margin:0 0 22px;padding:0;border:0;min-width:0}
+legend {font-size:1.28rem;font-weight:650;padding:0}
+.effort {margin-top:16px}
+.effort button {background:white;border-color:#a4bdb2;flex:1}
+.effort [aria-pressed=true],.effort [aria-pressed=true]:hover {background:var(--teal);color:white}
+@media(max-width:1040px) {
+  .staff {grid-template-columns:210px 1fr;gap:24px;padding-inline:26px}
+  .staff .columns {grid-template-columns:1fr}
+  .staff .week {flex-wrap:wrap}
+  .bar {padding-inline:24px}
+  .today {gap:28px;grid-template-columns:1fr 1fr}
+}
+@media(max-width:800px) {
+  main {padding:32px 22px}
+  .today,.columns,.staff {grid-template-columns:1fr}
+  .staff aside {border:0;border-bottom:1px solid var(--line);padding:0 0 18px}
+  .staff aside>small {display:none}
+  #roster {max-height:162px;overflow:auto;margin:0}
+  #preview {padding:20px;min-height:240px}
+  .preview-art {height:128px;margin:0 auto 14px}
+  #preview h2 {font-size:1.48rem}
+  .bar {flex-wrap:wrap;gap:4px;padding:13px 20px}
+  .bar:has(nav) {padding-bottom:0}
+  nav {order:3;width:100%;justify-content:center}
+  .staff-label {display:none}
+  .week,.milestones,.title,.profile {flex-wrap:wrap}
+  .title {margin-bottom:22px}
+  .today+.week {margin-top:26px}
+  .routine h2 {font-size:1.5rem}
+  .plan-list {margin:14px 0}
+  .plan-row {padding:10px 12px}
+}
+@media(max-width:540px) {
+  :root {font-size:16px}
+  main,.staff {padding:25px 17px 40px}
+  .brand {font-size:1.09rem;gap:7px}
+  .brand svg {width:30px}
+  .bar {padding-inline:14px;min-height:62px}
+  .bar-end {gap:5px}
+  .demo {font-size:.7rem;padding:4px 6px}
+  .bar-end button {padding:7px;font-size:.85rem;gap:5px}
+  .bar-end button svg {display:none}
+  .eyebrow {font-size:.73rem;margin-bottom:6px}
+  .today {gap:22px}
+  #preview {padding:15px 12px;min-height:215px}
+  #preview p {font-size:1rem}
+  .preview-art {height:100px;margin-bottom:10px}
+  .row,.best,.outcome,.footline {gap:10px}
+  .week ol {gap:6px}
+  .week li {width:34px;height:34px}
+  .footline {flex-wrap:wrap}
+  .footline>svg {display:none}
+  .footline .quiet {padding:4px;font-size:.83rem}
+  .milestones {padding:20px}
+  .milestones li {width:41px;height:41px}
+  .profile .primary {width:100%}
+  .plan-compact .plan-row {flex-basis:100%}
+  .plan-compact .plan-row small {display:inline;margin-left:14px}
+  .practice {padding-top:20px}
+  .play-heading h1,.timer strong {font-size:1.65rem}
+  .feedback {align-items:flex-start;flex-direction:column;gap:3px}
+  #cue {font-size:1.05rem}
+  .primary,.outline {padding:12px 16px}
+  .play-controls .primary {min-width:128px}
+  .effort {gap:7px}
+  .effort button {padding:10px 6px}
+  .outcome,.best {font-size:.94rem}
+  .outcome>svg,.best>svg {display:none}
+  .outcome>strong,.best>strong {max-width:43%}
+  dialog {padding:17px}
+  .choice .square {padding:0}
+  .fields select {padding:6px}
+  .staff .bottom {flex-wrap:wrap}
+}
+@media(max-height:560px) and (orientation:landscape) {
+  body:has(.play-heading) #top {display:none}
+  .practice:has(.play-heading) {padding-block:6px}
+  .play-heading h1,.timer strong {font-size:1.3rem}
+  .play-heading .eyebrow,.timer small {display:none}
+  #field {min-height:0;max-height:49vh}
+  .meter,.feedback,.play-controls {margin:5px 0}
+  .feedback {min-height:23px}
+  .feedback strong {font-size:1rem}
+}
+/* Prevent wrapping in narrow viewports while keeping the main action in reach. */
+.prescription .quiet {white-space:nowrap}
+.profile .primary,.bar-end button {overflow-wrap:anywhere}
+.bar-end {min-width:0}
+@media(max-width:540px) {
+  .prescription h2 small {display:block;margin:3px 0 0}
+  .prescription {padding-inline:15px}
+  .actions {flex-wrap:wrap}
+  .staff .bottom button {white-space:nowrap}
+  .choice .row>div {display:flex}
+  .choice .row {gap:4px}
+}
+@media(max-width:370px) {
+  .bar {padding-inline:10px}
+  .brand {font-size:1rem;gap:4px}
+  .brand svg {width:23px}
+  .bar-end button {padding-inline:3px;font-size:.82rem}
+  .bar-end .demo {font-size:.68rem;padding:4px}
+  .title {margin-bottom:15px}
+  .week ol,.milestones ol {gap:4px}
+  .week li {width:30px;height:30px}
+  .milestones li {width:36px;height:36px}
+  .plan-row {gap:10px;padding:8px 7px}
+  .plan-compact .plan-row small {display:block;margin:3px 0 0}
+  .fields {display:block}
+  .fields label {display:block;margin-top:8px}
+  #preview {min-height:0;padding:11px}
+  .preview-art {height:76px;margin:0 auto 4px}
+  .actions button {flex:1;padding-inline:10px}
+  .staff .week li {width:29px;height:29px}
+  .detail .outcome>strong {max-width:45%}
+}
+</style>
+</head>
+<body>
+<a href="#main" class="skip">Skip to content</a>
+<header id="top"></header>
+<div id="warning" role="alert" hidden></div>
+<main id="main" tabindex="-1"></main>
+<dialog id="dialog" aria-labelledby="dialogTitle"></dialog>
+<div role="status" id="announcement" class="sr"></div>
+<noscript>Enable JavaScript to use Physio Board.</noscript>
+<script>
+'use strict';
+// The play area uses the same 60 mm side / 45 mm forward gain as the 2D prototype.
+// Only the browser sees the derived position. A saved round has no position trail.
+const LEVELS = ['Gentle', 'Standard', 'Challenge'];
+const TIMES = [15, 30, 45, 60];
+const TASKS = {
+  hold: {name: 'Steady hold', cue: 'Keep the dot inside the ring.', level: 'A smaller ring as difficulty increases.'},
+  trail: {name: 'Target trail', cue: 'Move to the ring and hold until it fills.', level: 'Smaller targets and longer holds.'},
+  catch: {name: 'Side catch', cue: 'Move the paddle sideways to catch each ball.', level: 'Faster balls and a narrower paddle.'}
+};
+const TYPES = Object.keys(TASKS);
+const defaultPlan = () => TYPES.map(type => ({type, seconds: 30, level: 0}));
+const seriesKey = r => [r.type, r.seconds, r.level].join('/');
+const complete = visit => visit.rounds.length === visit.planned && visit.rounds.every(r => r.done);
+const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
+const DELAY = 550; // ms without a fresh frame
+const SETTLE = 2000;
+const ringSize = r => (r.type === 'hold' ? [84, 64, 46] : [69, 54, 42])[r.level];
+const dwellTime = r => [600, 800, 1000][r.level];
+const ballPeriod = r => [3000, 2500, 2000][r.level];
+const halfPaddle = r => [106, 85, 66][r.level];
+const gates = [[-178,0],[0,0],[178,0],[0,0],[0,-112],[0,0],[0,112],[0,0]];
+const lanes = [-165, 132, -146, 185, -130, 158, -188, 140];
+const target = r => r.type === 'hold' ? [0,0] : gates[r.hits % gates.length];
+const ballX = r => lanes[r.attempts % lanes.length];
+
+function roundFor(settings) {
+  return {...settings, elapsed: 0, inZone: 0, hits: 0, attempts: 0, pauses: 0,
+    mode: 'waiting', reason: '', x: 0, y: 0, inside: false, dwell: 0,
+    samples: [], centred: 0, centre: null, last: null};
+}
+function pauseRound(r, why) {
+  if (!['waiting','settling','playing'].includes(r.mode)) return;
+  if (r.elapsed > 0 || r.mode === 'playing') r.pauses++;
+  r.mode = 'paused';
+  r.reason = why;
+  r.dwell = 0;
+  r.last = null;
+}
+function resumeRound(r) {
+  if (r.mode !== 'paused') return;
+  r.mode = 'waiting';
+  r.reason = '';
+  r.samples = [];
+  r.centred = 0;
+}
+function problem(d) {
+  if (!d || ![d.age,d.at,d.sample,d.breaks].every(Number.isFinite) || d.age > DELAY || d.age < 0)
+    return 'Board disconnected. Ask your therapist to check the connection.';
+  if (d.ok !== true) return 'Board unavailable. Ask your therapist for help.';
+  if (d.on !== true) return 'Waiting for you on the board. Start with your therapist.';
+  if (!Array.isArray(d.point) || d.point.length !== 2 || !d.point.every(Number.isFinite) ||
+      Math.abs(d.point[0]) > 320 || Math.abs(d.point[1]) > 115)
+    return 'Movement unavailable. Ask your therapist for help.';
+  return '';
+}
+
+// Advance only on distinct board frames. No animation clock or paused time contributes.
+function advance(r, d) {
+  if (r.mode === 'paused' || r.mode === 'done') return;
+  const previous = r.last;
+  const why = problem(d);
+  if (why) {
+    if (r.mode === 'waiting') r.reason = why;
+    else pauseRound(r, why);
+    return;
+  }
+  if (previous && d.sample === previous.sample && d.at === previous.at) return;
+  const dt = previous ? d.at - previous.at : 0;
+  if (previous && (dt <= 0 || dt > DELAY || d.breaks !== previous.breaks || d.sample <= previous.sample)) {
+    pauseRound(r, 'Board input was interrupted.');
+    return;
+  }
+  r.last = d;
+  if (r.mode === 'waiting') {
+    r.mode = 'settling';
+    r.reason = '';
+  }
+  const [x,y] = d.point;
+  if (r.mode === 'settling') {
+    // A large movement restarts the reference interval, including after a break.
+    const first = r.samples[0];
+    if (first && Math.hypot(x - first[0], y - first[1]) > 12) {
+      r.samples = [];
+      r.centred = 0;
+    }
+    if (r.samples.length) r.centred += dt;
+    r.samples.push(d.point);
+    if (r.centred >= SETTLE && r.samples.length >= 8) {
+      r.centre = [0,1].map(i => r.samples.reduce((sum,p) => sum+p[i], 0) / r.samples.length);
+      r.samples = [];
+      r.mode = 'playing';
+      r.x = r.y = 0;
+      r.inside = r.type === 'hold';
+    }
+    return;
+  }
+  r.x = clamp((x - r.centre[0]) * 325 / 60, -360, 360);
+  r.y = clamp((r.centre[1] - y) * 175 / 45, -193, 193);
+  const step = Math.min(dt, r.seconds * 1000 - r.elapsed);
+  r.elapsed += step;
+  if (r.type === 'catch') {
+    r.x = clamp(r.x, halfPaddle(r)-380, 380-halfPaddle(r));
+    if (r.elapsed >= (r.attempts + 1) * ballPeriod(r)) {
+      if (Math.abs(r.x - ballX(r)) <= halfPaddle(r)) r.hits++;
+      r.attempts++;
+    }
+  } else {
+    const [tx,ty] = target(r);
+    const wasInside = r.inside;
+    r.inside = Math.hypot(r.x-tx, r.y-ty) <= ringSize(r);
+    if (r.type === 'hold') {
+      if (r.inside) r.inZone += step;
+    } else {
+      r.dwell = r.inside && wasInside ? r.dwell + step : 0;
+      if (r.dwell >= dwellTime(r)) {
+        r.hits++;
+        r.dwell = 0;
+        r.inside = false;
+      }
+    }
+  }
+  if (r.elapsed >= r.seconds * 1000) r.mode = 'done';
+}
+
+function summary(r) {
+  const {type, seconds, level, elapsed, inZone, hits, attempts, pauses} = r;
+  return {type, seconds, level, elapsed, inZone, hits, attempts, pauses, done: r.mode === 'done'};
+}
+const score = r => r.type === 'hold' ? Math.round(r.inZone/100)/10 : r.hits;
+function resultText(r) {
+  if (r.type === 'hold') return score(r) + ' s in the ring';
+  if (r.type === 'catch') return r.attempts ? r.hits + ' of ' + r.attempts + ' caught' : 'No balls yet';
+  return r.hits + (r.hits === 1 ? ' target' : ' targets');
+}
+// The plan can change between visits. Never mix tasks, levels, durations or incomplete visits.
+function series(visits) {
+  const groups = new Map();
+  for (const visit of visits.filter(complete)) {
+    for (const r of visit.rounds) {
+      const key = seriesKey(r);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push({time: visit.time, round: r});
+    }
+  }
+  return groups;
+}
+
+// Count local calendar days, including across daylight-saving changes.
+function practiceDays(p, now=new Date()) {
+  const start = new Date(now);
+  start.setHours(0,0,0,0);
+  start.setDate(start.getDate() - (start.getDay()+6)%7);
+  return Array.from({length:7},(_,i)=>{
+    const day = new Date(start);
+    day.setDate(start.getDate()+i);
+    return p.visits.some(v=>complete(v) && v.time<=now.getTime() &&
+      new Date(v.time).toDateString() === day.toDateString());
+  });
+}
+if (typeof module === 'object') module.exports = {advance, pauseRound, resumeRound, summary,
+  roundFor, series, score, problem, resultText, complete, defaultPlan, ballX, target, ballPeriod, practiceDays};
+
+</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const demo = document.documentElement.dataset.demo === 'yes';
+const storeKey = 'physio.practice.v1.' + (demo ? 'simulation' : 'board');
+const labels = ['Easy', 'Just right', 'Hard'];
+const esc = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+  .replaceAll('"','&quot;').replaceAll("'",'&#39;');
+const pad = n => String(n).padStart(2,'0');
+function duration(seconds) {
+  const t = Math.round(seconds*10)/10;
+  if (seconds>0 && !t) return 'Under 0.1 s';
+  return t >= 60 ? Math.floor(t/60) + ' min' + (t%60 ? ' '+(Math.round((t%60)*10)/10)+' s' : '') : t + ' s';
+}
+const totalTime = plan => plan.reduce((s,r) => s+r.seconds,0);
+const spent = v => duration(v.rounds.reduce((s,r) => s+r.elapsed,0)/1000);
+const date = time => new Date(time).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+const clock = time => new Date(time).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+const settings = r => `${r.seconds} s / ${LEVELS[r.level]}`;
+const heading = r => TASKS[r.type].name;
+const svgPaths = {
+  next:'M4 12h16m-7-7 7 7-7 7', go:'m9 5 7 7-7 7', back:'M20 12H4m7 7-7-7 7-7',
+  plus:'M12 5v14M5 12h14', close:'m5 5 14 14M19 5 5 19', check:'m4 12 5 5 11-11',
+  up:'m5 15 7-7 7 7', down:'m5 9 7 7 7-7', pause:'M8 5v14M16 5v14',
+  users:'M14 21v-2c0-5-12-5-12 0v2M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8Zm9 1a3.5 3.5 0 0 1 0 7m1 3q4 1 4 5',
+  flag:'M5 21V4c5-4 9 4 15 0v10c-6 4-10-4-15 0', edit:'M4 20l5-1L21 7l-4-4L5 15l-1 5Zm10-14 4 4',
+  time:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-5v5l3 2',
+  search:'M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0Zm-1.5 4.5L21 21',
+  hold:'M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0Zm-7 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  trail:'M8 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm14-10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm-6 0h-6a2.5 2.5 0 0 0 0 5h4a2.5 2.5 0 0 1 0 5H8',
+  catch:'M3 19h18v3H3zM16 6a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm-4 7v2',
+  history:'M3 12a9 9 0 1 1 3 7m-3-13v6h6m3-5v5l4 2'
+};
+const icon = (key,w=20) => `<svg aria-hidden="true" width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${svgPaths[key]}"/></svg>`;
+const wordmark = `<span class="brand"><svg width="39" height="34" viewBox="0 0 39 34" aria-hidden="true">
+  <circle cx="19.5" cy="7" r="6" fill="#ce5426"/><path d="M3 15Q19 23 36 15" stroke="#086754" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <path d="M19.5 22 9 32h21Z" fill="#086754"/></svg>Physio Board</span>`;
+
+// Only aliases, settings and summaries persist. Do not use the demo roster for real input.
+function profile(id,name) {
+  return {id,name,goal:null,archived:false,plan:defaultPlan(),visits:[]};
+}
+function initialData() {
+  const first = profile(1, demo ? 'Alex' : 'Guest');
+  const people = [first];
+  if (demo) {
+    people.push(profile(2,'Sam'));
+    first.goal=3;
+    first.visits = [2,5,9].map((days,i) => ({
+      sample:true, planned:3, time:Date.now()-86400000*days, effort:labels[[1,2,1][i]],
+      rounds:first.plan.map(spec => ({...summary(roundFor(spec)), done:true, elapsed:30000,
+        inZone:spec.type === 'hold' ? [24400,21100,17900][i] : 0,
+        hits:spec.type === 'trail' ? [9,7,8][i] : spec.type === 'catch' ? [8,6,5][i] : 0,
+        attempts:spec.type === 'catch' ? 10 : 0}))
+    }));
+  }
+  return {people,active:1};
+}
+
+let locked = false;
+function warning(msg) {
+  $('warning').hidden = false;
+  $('warning').textContent = msg;
+}
+function loadData() {
+  try {
+    const raw = localStorage.getItem(storeKey);
+    if (!raw) return initialData();
+    const data = JSON.parse(raw);
+    const valid = r => TYPES.includes(r.type) && TIMES.includes(r.seconds) && [0,1,2].includes(r.level);
+    if (!data.people.some(p => p.id === data.active && !p.archived) ||
+      !data.people.every(p => Number.isInteger(p.id) && (p.goal===null || (Number.isInteger(p.goal) && p.goal>0 && p.goal<8)) && typeof p.name === 'string' &&
+        p.plan.length && p.plan.every(valid) && p.visits.every(v =>
+          Number.isFinite(v.time) && Number.isInteger(v.planned) &&
+          v.rounds.every(r => valid(r) && [r.elapsed,r.pauses,r.inZone,r.hits,r.attempts].every(Number.isFinite)))))
+      throw Error();
+    return data;
+  } catch {
+    locked = true;
+    warning('Saved practice is unavailable. Changes in this tab will not be saved.');
+    return initialData();
+  }
+}
+function save() {
+  if (locked) return;
+  try {
+    localStorage.setItem(storeKey,JSON.stringify(data));
+    $('warning').hidden = true;
+  } catch {
+    warning('Storage is unavailable. This change is only in memory. Keep this tab open.');
+  }
+}
+window.addEventListener('storage', e => {
+  if ((e.key === storeKey || e.key === null) && !locked) {
+    locked = true;
+    warning('Records changed in another tab. Changes here will not be saved. Use a single tab and reload.');
+  }
+});
+
+const data = loadData();
+const patient = () => data.people.find(p=>p.id === data.active);
+let selected = data.active, previewIndex = 0, archived = false, search = '';
+let screen = '', editing = null, chosenSeries = '', visit = null, round = null;
+const therapistPath = location.pathname === '/therapist';
+
+function layout(title, body, kind='patient') {
+  const practice = kind === 'practice';
+  const staff = kind === 'staff';
+  // Reloading a handed-over screen should keep the patient in their own view.
+  if (!document.documentElement.hasAttribute('data-standalone')) {
+    const path = staff ? '/therapist' : '/patient';
+    if (location.pathname !== path) history.replaceState(null,'',path);
+  }
+  document.title = title + ' | Physio Board';
+  $('announcement').textContent='';
+  $('top').innerHTML = `<div class="bar">${wordmark}
+    ${staff ? '<span class="staff-label">Physiotherapist</span>' : practice ? '' : `<nav aria-label="Patient">
+      <button data-act="home" ${screen==='home'?'aria-current="page"':''}>Today</button>
+      <button data-act="progress" ${screen==='progress'?'aria-current="page"':''}>My progress</button></nav>`}
+    <div class="bar-end">${demo ? '<span class="demo">Demo mode</span>' : ''}
+      ${practice ? '' : staff ? (archived || selected!==data.active ?
+        `<button class="quiet" data-act="home">${icon('back',18)} Back to ${esc(patient().name)}</button>` : '') :
+       `<button class="quiet" data-act="staff">${icon('users')} Therapist</button>`}</div></div>`;
+  $('main').className = kind;
+  $('main').innerHTML = body;
+  $('main').focus({preventScroll:true});
+  window.scrollTo(0,0);
+}
+function previewArt(type) {
+  // Preview the actual control, rather than illustrating a particular patient or posture.
+  const dot = (x,y) => `<circle cx="${x}" cy="${y}" r="15" fill="#cf4e1b" stroke="#fff" stroke-width="4"/>`;
+  const ring = (x,y,r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#a7dbc4" stroke="#126653" stroke-width="3"/>`;
+  const art = {
+    hold: `<circle cx="250" cy="112" r="102" stroke-dasharray="3 8" stroke="#73ad99" fill="none"/>
+      <path d="M110 112H390M250 0V224" stroke="#99cbb6" stroke-width="1.5"/>
+      ${ring(250,112,74)}<path d="M242 112h16m-8-8v16" stroke="#277764" stroke-width="2"/>
+      ${dot(275,93)}`,
+    trail: `<path d="M98 150C210 213 194 25 353 93" fill="none" stroke="#367b68" stroke-width="3" stroke-dasharray="6 8"/>
+      ${ring(353,93,56)}${dot(98,150)}<path d="m215 94 15-2 2 15" fill="none" stroke="#126653" stroke-width="4"/>`,
+    catch: `<path d="M175 48V169" stroke="#367b68" stroke-width="3" stroke-dasharray="6 8"/>${dot(175,48)}
+      <path d="M366 149h-96l12 12m-12-12 12-12" stroke="#126653" stroke-width="4" fill="none"/>
+      <rect x="188" y="182" width="150" height="16" rx="8" fill="#126653"/>`
+  };
+  return `<svg class="preview-art" viewBox="0 0 500 224" aria-hidden="true">${art[type]}</svg>`;
+}
+function planRows(plan,interactive=false) {
+  return plan.map((r,i) => {
+    const label = `<span class="num">${pad(i+1)}</span>${icon(r.type,24)}
+      <span class="grow"><strong>${heading(r)}</strong><small>${settings(r)}</small></span>`;
+    return interactive ?
+      `<button class="plan-row" data-act="preview" data-i="${i}" aria-label="Preview ${heading(r)}, ${settings(r)}" aria-pressed="${i===previewIndex}">${label}${icon('go',18)}</button>` :
+      `<div class="plan-row">${label}</div>`;
+  }).join('');
+}
+function showPreview() {
+  const r = patient().plan[previewIndex];
+  $('preview').innerHTML = `<div class="eyebrow">Preview ${pad(previewIndex+1)} / ${pad(patient().plan.length)}</div>
+    ${previewArt(r.type)}<h2>${heading(r)}</h2><p>${TASKS[r.type].cue}</p>`;
+  document.querySelectorAll('[data-act="preview"]').forEach((b,i)=>b.setAttribute('aria-pressed',i===previewIndex));
+}
+function home() {
+  screen = 'home';
+  previewIndex = 0;
+  const p = patient(), n=p.plan.length, last=p.visits[0];
+  layout('Today', `<div class="title"><div><div class="eyebrow">${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</div>
+    <h1>Hello, ${esc(p.name)}</h1></div></div>
+    <div class="today">
+      <section id="preview" aria-label="Exercise preview" aria-live="polite"></section>
+      <section class="routine"><h2>Today’s routine</h2>
+      <p class="muted">${n} exercise${n===1?'':'s'} / ${duration(totalTime(p.plan))} of practice</p>
+      <div class="plan-list">${planRows(p.plan,true)}</div>
+      <button class="primary full" data-act="start">Start routine ${icon('next')}</button>
+      <small>${demo?'Use the arrow keys or touch the play area.':'Use weight shifts to play with your therapist.'}${n>1?' Rest between exercises.':''}</small></section>
+    </div>
+    ${weekly(p)}<section class="footline">${icon(last?'history':'flag',26)}
+      <div class="grow"><strong>${last?'Last practice':'Your first milestone'}</strong>
+      <small>${last?date(last.time)+' / '+spent(last)+(last.sample?' / Sample session':''):'Finish your first routine to mark it here.'}</small></div>
+      <button class="quiet" data-act="progress">View progress ${icon('next',17)}</button></section>`);
+  showPreview();
+}
+
+function breakdown(v) {
+  return v.rounds.map(r=>`<div class="outcome">${icon(r.type,23)}
+    <div class="grow"><strong>${heading(r)}</strong>
+    <small>${LEVELS[r.level]} / ${duration(r.elapsed/1000)}${r.done?'':' of '+duration(r.seconds)+' (partial)'}${r.pauses?' / '+r.pauses+(r.pauses===1?' pause':' pauses'):''}</small></div>
+    <strong>${resultText(r)}</strong></div>`).join('');
+}
+function historyList(p) {
+  if (!p.visits.length) return '<p class="empty">Your first practice will appear here.</p>';
+  return p.visits.map(v=>`<details class="visit"><summary>
+    <div>${date(v.time)}<small>${clock(v.time)}${v.sample?' / Sample':''}</small></div>
+    <div>${spent(v)}<small>${complete(v)?'Complete':'Partial'}</small></div>
+    <div>${esc(v.effort || 'Not rated')}<small>Effort</small></div>${icon('down',18)}</summary>
+    <div class="detail">${breakdown(v)}<small>${v.rounds.filter(r=>r.done).length} of ${v.planned} exercises completed</small></div></details>`).join('');
+}
+
+function progress() {
+  screen = 'progress';
+  const p = patient(), count=p.visits.filter(complete).length;
+  const goals = [1,3,5,10,20];
+  const best = Array.from(series(p.visits).values()).map(items =>
+    items.reduce((a,b)=> score(b.round)>score(a.round)?b:a));
+  layout('My progress',`<div class="title"><div><div class="eyebrow">${esc(p.name)}</div><h1>My progress</h1></div>
+    <button class="outline" data-act="home">Today’s routine ${icon('next',18)}</button></div>
+    ${weekly(p)}<div class="milestones"><div><h2>${count} complete routine${count===1?'':'s'}</h2>
+      <p>${goals.find(n=>n>count)?'Next milestone at '+goals.find(n=>n>count)+(count===0?' routine.':' routines.'):'All five milestones reached.'}</p></div>
+    <ol>${goals.map(n=>`<li class="${count>=n?'earned':''}" aria-label="${n} routine milestone ${count>=n?'earned':'ahead'}">${n}${count>=n?icon('check',16):''}</li>`).join('')}</ol></div>
+    ${p.visits.some(v=>v.sample)?'<p class="note">Demo totals include the sample sessions below.</p>':''}
+    <div class="columns"><section><h2>Personal bests</h2><p class="muted">Full routines with the same settings.</p>
+      ${best.length?best.map(({round:r,time})=>`<div class="best">${icon(r.type,23)}
+        <div><strong>${heading(r)}</strong><small>${settings(r)} / ${date(time)}</small></div>
+        <strong>${resultText(r)}</strong></div>`).join(''):'<p class="empty">Complete a routine to see your first results.</p>'}
+      </section><section><h2>Session history</h2><p class="muted">Open a session for the exercise results.</p>${historyList(p)}</section></div>`);
+}
+
+function comparison(p) {
+  const groups = series(p.visits);
+  if (!groups.size) return '<p class="empty">Complete a routine to start a comparison.</p>';
+  if (!groups.has(chosenSeries)) chosenSeries=groups.keys().next().value;
+  const items = groups.get(chosenSeries).slice(0,6).reverse();
+  const r=items.at(-1).round;
+  const values=items.map(o=>score(o.round));
+  const change=Math.round((values.at(-1)-values[values.length-2])*10)/10;
+  const unit = r.type==='hold'?'s in the ring':r.type==='trail'?(Math.abs(change)===1?'target':'targets'):'caught';
+  const max = r.type==='hold' ? r.seconds : r.type==='catch' ? r.attempts : Math.max(1,...values);
+  const text = items.length<2 ? 'Repeat these settings to compare results.' :
+    (change===0 ? 'Same result as last time.' :
+    `${change>0?'+':'−'}${Math.abs(change)} ${unit} since the previous session at these settings.`);
+  return `<label for="series" class="sr">Compare exercise and settings</label>
+    <select id="series">${Array.from(groups,([key,list])=>`<option value="${key}" ${chosenSeries===key?'selected':''}>${heading(list[0].round)} / ${settings(list[0].round)}</option>`).join('')}</select>
+    <p class="delta">${text}</p>
+    <ol class="chart">${items.map(({time,round:r})=>`<li>
+    <span>${date(time).slice(0,-5)}<span class="sr"> ${clock(time)}</span></span>
+    <span class="track" aria-hidden="true"><span style="width:${100*score(r)/max}%"></span></span>
+    <b>${resultText(r)}</b></li>`).join('')}</ol>
+    <small>Up to six complete sessions with matching settings, oldest first.</small>`;
+}
+
+// Therapist controls never render inside a round.
+function roster() {
+  const matches=data.people.filter(p=>p.archived===archived && p.name.toLowerCase().includes(search.toLowerCase()));
+  $('roster').innerHTML = matches.map(p=>`<button data-act="select" data-i="${p.id}" aria-pressed="${p.id===selected}">
+    <span class="initial">${esc(Array.from(p.name)[0].toUpperCase())}</span>
+    <span>${esc(p.name)}<small>${p.visits.length?date(p.visits[0].time):'No sessions'}</small></span>
+    ${icon('go',16)}</button>`).join('') || '<p class="empty">No matching profiles.</p>';
+}
+const selectedPerson = () => data.people.find(p=>p.id===selected);
+function staff() {
+  screen='staff';
+  const p=selectedPerson();
+  const latest=p?.visits[0];
+  layout('Physiotherapist', `<aside>
+    <div class="row"><h2>Patients</h2><button class="quiet" data-act="add">${icon('plus',17)} Add</button></div>
+    <div class="search">${icon('search',18)}<input id="search" aria-label="Search patients" placeholder="Find a patient" type="search" value="${esc(search)}"></div>
+    <div class="filters"><button data-act="active" aria-pressed="${!archived}">Active</button>
+      <button data-act="archived" aria-pressed="${archived}">Archived</button></div>
+    <div id="roster"></div><small>Use practice aliases only. Records stay in this browser on this device.</small>
+    </aside>
+    ${!p?'<section><h1>Archived patients</h1><p>No archived profiles yet.</p></section>':`<article>
+    <div class="row profile"><div><div class="eyebrow">${p.archived?'Archived profile':'Patient profile'}</div><h1>${esc(p.name)}</h1></div>
+    ${p.archived?'<button class="outline" data-act="restore">Restore profile</button>':
+       `<button class="primary" data-act="handover">Open ${esc(p.name)}’s routine ${icon('next')}</button>`}</div>
+    <p class="muted">${latest?`Last session ${date(latest.time)} / ${spent(latest)} / ${esc(latest.effort || 'No effort rating')}${latest.sample?' (sample)':''}`:'No sessions yet. Review the plan before handing over.'}</p>
+    <section class="prescription"><div class="row"><h2>Exercise plan <small>${duration(totalTime(p.plan))}</small></h2>
+    ${p.archived?'':`<button class="quiet" data-act="edit">${icon('edit',17)} Edit plan</button>`}</div>
+    <div class="plan-compact">${planRows(p.plan)}</div></section>
+    ${weekly(p)}<div class="columns"><section><h2>Compare results</h2><div id="compare">${comparison(p)}</div></section>
+    <section><h2>Session history</h2>${historyList(p)}</section></div>
+    <div class="row bottom"><small>${demo?'Demo mode uses separate records. Sample sessions are fictional.':'Supervised prototype. Use fictitious aliases and one browser tab.'}</small>
+    ${p.archived?'':`<button class="quiet" data-act="archive" ${data.people.filter(p=>!p.archived).length===1?'disabled title="Keep one active profile"':''}>Archive profile</button>`}</div></article>`}`,'staff');
+  roster();
+}
+function modal(title,body,button,action) {
+  const dialog=$('dialog');
+  dialog.innerHTML=`<form id="editor"><div class="row"><h2 id="dialogTitle">${title}</h2>
+    <button type="button" class="quiet square" aria-label="Close" data-act="close">${icon('close')}</button></div>
+    ${body}<p id="error" role="alert"></p>
+    <div class="actions"><button type="button" class="outline" data-act="close">Cancel</button>
+    <button type="submit" class="primary">${button}</button></div></form>`;
+  dialog.showModal();
+  $('editor').onsubmit=e=>{
+    e.preventDefault();
+    const error=action();
+    if (error) { $('error').textContent=error; return; }
+    dialog.close();
+  };
+}
+function addPerson() {
+  modal('Add patient',`<label class="field">Practice alias
+    <input id="alias" required maxlength="24" autocomplete="off" placeholder="e.g. Robin 04"></label>
+    <p>Use a made-up name or code. This supervised demo has no account sign-in.</p>`,'Add patient',()=>{
+    const name=$('alias').value.trim();
+    if (!name) return 'Enter a practice alias.';
+    if (data.people.some(p=>p.name.toLowerCase()===name.toLowerCase())) return 'That alias is already in use. Check archived profiles too.';
+    selected=Math.max(...data.people.map(p=>p.id))+1;
+    data.people.push(profile(selected,name));
+    search=''; archived=false; chosenSeries='';
+    save(); staff();
+  });
+  $('alias').focus();
+}
+function archivePerson() {
+  const p=selectedPerson();
+  modal('Archive '+esc(p.name)+'?', '<p>The plan and previous sessions will stay available in Archived.</p>','Archive',()=>{
+    const next=data.people.find(other=>!other.archived && p!==other);
+    if (!next) return 'Keep one active profile.';
+    p.archived=true;
+    if (data.active===selected) data.active=next.id;
+    selected=next.id; search='';
+    save(); staff();
+  });
+}
+function editPlan() {
+  const p=selectedPerson();
+  const extra=defaultPlan().filter(r=>!p.plan.some(s=>s.type===r.type));
+  editing=[...p.plan,...extra].map((r,i)=>({...r,enabled:i<p.plan.length}));
+  modal('Exercise plan for '+esc(p.name),`<p>Choose activities in practice order. Settings apply to the next routine.</p><label class="field">Weekly goal agreed with patient
+    <select id="goal"><option value="">No goal yet</option>${[1,2,3,4,5,6,7].map(d=>`<option value="${d}" ${p.goal===d?'selected':''}>${d} practice day${d===1?'':'s'}</option>`).join('')}</select></label><div id="choices"></div>`,'Save plan',()=>{
+    const next=editing.filter(r=>r.enabled).map(({type,seconds,level})=>({type,seconds,level}));
+    if (!next.length) return 'Choose at least one exercise.';
+    p.goal=Number($('goal').value)||null;
+    p.plan=next;
+    save(); staff();
+    $('announcement').textContent='Plan updated for '+p.name;
+  });
+  renderChoices();
+}
+function renderChoices() {
+  $('choices').innerHTML=editing.map((r,i)=>`<div class="choice"><div class="row">
+    <label><input type="checkbox" data-field="enabled" data-i="${i}" ${r.enabled?'checked':''}>${heading(r)}</label>
+    <div>${['up','down'].map((key,k)=>`<button type="button" aria-label="Move ${heading(r)} ${key}" class="quiet square" data-act="${key}" data-i="${i}" ${i===k*(editing.length-1)?'disabled':''}>${icon(key,18)}</button>`).join('')}</div></div>
+    <div class="fields"><label>Duration<select aria-label="${heading(r)} duration" data-field="seconds" data-i="${i}" ${r.enabled?'':'disabled'}>
+      ${TIMES.map(t=>`<option value="${t}" ${t===r.seconds?'selected':''}>${t} seconds</option>`).join('')}</select></label>
+    <label>Difficulty<select aria-label="${heading(r)} difficulty" data-field="level" data-i="${i}" ${r.enabled?'':'disabled'}>
+      ${LEVELS.map((l,k)=>`<option value="${k}" ${k===r.level?'selected':''}>${l}</option>`).join('')}</select></label></div>
+    <small>${TASKS[r.type].level}</small></div>`).join('');
+}
+document.addEventListener('input',e=>{
+  if (e.target.id==='search') {search=e.target.value;roster();}
+});
+document.addEventListener('change',e=>{
+  const el=e.target, {field,i}=el.dataset;
+  if (field) {
+    editing[i][field]=field==='enabled'?el.checked:Number(el.value);
+    if (field==='enabled') el.closest('.choice').querySelectorAll('select').forEach(s=>s.disabled=!el.checked);
+  } else if (el.id==='series') {
+    chosenSeries=el.value;
+    $('compare').innerHTML=comparison(selectedPerson());
+    $('series').focus();
+  }
+});
+function moveTask(i,step) {
+  const j=i+step;
+  [editing[i],editing[j]]=[editing[j],editing[i]];
+  renderChoices();
+  $('choices').querySelectorAll('input')[j].focus();
+}
+function filterPeople(showArchived) {
+  archived=showArchived; search='';
+  selected=data.people.find(p=>p.archived===archived)?.id;
+  chosenSeries=''; staff();
+}
+
+const actions = {
+  home, progress,
+  preview(i) {previewIndex=i;showPreview();},
+  staff() {selected=data.active;archived=false;search='';chosenSeries='';staff();},
+  add:addPerson, edit:editPlan, archive:archivePerson,
+  active(){filterPeople(false);}, archived(){filterPeople(true);},
+  restore(){selectedPerson().archived=false;archived=false;search='';save();staff();},
+  select(i){selected=i;chosenSeries='';staff();},
+  handover(){data.active=selected; save(); home();},
+  up(i){moveTask(i,-1);}, down(i){moveTask(i,1);},
+  close(){$('dialog').close();}
+};
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-act]');
+  if (b && !b.disabled) actions[b.dataset.act](Number(b.dataset.i));
+});
+
+function weekly(p) {
+  const days=practiceDays(p);
+  const count=days.filter(Boolean).length;
+  const title=p.goal ? `${count} of ${p.goal} practice day${p.goal===1?'':'s'}${count>=p.goal?' · Goal reached':''}` : 'Set a goal with your therapist';
+  return `<section class="week"><div><strong>${title}</strong>
+    <small>This week, complete a routine to mark a day.${p.visits.some(v=>v.sample)?' Includes samples.':''}</small></div>
+    <ol aria-label="This week">${days.map((done,i)=>`<li class="${done?'earned':''} ${(new Date().getDay()+6)%7===i?'current-day':''}"
+      aria-label="${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][i]} ${done?'complete':'no complete session'}">${done?icon('check',20):'MTWTFSS'[i]}</li>`).join('')}</ol></section>`;
+}
+
+</script>
+<script>
+'use strict';
+let position = [0,0], sequence=0, pointer = null;
+let latest = null, received = 0;
+const manualPause='You paused the exercise. Take the time you need.';
+const textAt=(id,text)=>{if ($(id).textContent!==text) $(id).textContent=text;};
+const canResume=()=>!document.hidden && !problem(latest) && performance.now()-received+latest.age <= DELAY;
+
+function beginRoutine() {
+  const p=patient();
+  visit={time:Date.now(), planned:p.plan.length, rounds:[], effort:null};
+  startExercise();
+}
+function startExercise() {
+  const index=visit.rounds.length, spec=patient().plan[index];
+  round=roundFor(spec);
+  screen='play';
+  latest=null;
+  position=[0,0];
+  const token=++sequence;
+  layout(heading(spec), `<div class="row play-heading">
+    <div><div class="eyebrow">Exercise ${index+1} / ${visit.planned} &nbsp; · &nbsp; ${LEVELS[spec.level]}</div>
+    <h1>${heading(spec)}</h1></div>
+    <div class="timer"><strong id="seconds">${spec.seconds} s</strong><small>remaining</small></div></div>
+    <div class="meter"><div id="elapsed"></div></div>
+    <div class="row feedback"><strong id="cue" role="status">${TASKS[spec.type].cue}</strong><span id="points"></span></div>
+    <div class="field-wrap"><svg id="field" viewBox="0 0 800 460" aria-hidden="true">
+      <g transform="translate(400 230)">
+      ${spec.type==='catch' ? `<path d="M-380 158H380" stroke="#98bdb0" stroke-dasharray="6 12" stroke-width="2"/>
+        <rect id="paddle" y="158" width="${2*halfPaddle(spec)}" height="22" rx="10" fill="#065747"/>
+        <circle id="ball" r="18" fill="#c64518" stroke="#fff" stroke-width="4"/>` :
+      `<path d="M-370 0H370M0 -201V201" stroke="#a6cbbb" stroke-width="2" stroke-dasharray="5 10"/>
+        <g id="zone"><circle id="ring" r="${ringSize(spec)}" stroke="#10634f" stroke-width="4" fill="white"/>
+        <circle id="dwell" r="${ringSize(spec)}" transform="rotate(-90)" pathLength="100" stroke="#085141" fill="none"
+        stroke-width="12" stroke-dasharray="0 100"/></g>
+        <circle id="dot" r="17" fill="#c64518" stroke="white" stroke-width="5"/>`}
+      </g></svg>
+      <div class="veil" id="cover" role="status"><h2 id="coverTitle">Getting ready</h2><p id="message"></p></div></div>
+    <div class="row play-controls"><button class="outline" data-act="end">End session</button>
+    <button id="pause" class="primary" data-act="pause">${icon('pause')} Pause</button></div>
+    <p class="note">${demo?'Demo controls — touch or drag on the play area, or use arrow keys. Press Home to centre.':'Practise with your therapist. Pause whenever you need a break.'}</p>`,'practice');
+  renderPlay();
+  poll(token);
+}
+
+// The standalone demo has no connection to the physical board. The server demo still
+// exercises the serial parser. Live mode never accepts keyboard or pointer positions.
+async function readFrame() {
+  if (demo && document.documentElement.hasAttribute('data-standalone')) {
+    const now=Math.round(performance.now());
+    return {sample:now,at:now,age:0,breaks:0,on:true,ok:true,point:[0,0]};
+  }
+  const ctl=new AbortController();
+  const timeout=setTimeout(()=>ctl.abort(),DELAY);
+  const start=performance.now();
+  try {
+    const response=await fetch('/practice-data',{cache:'no-store',signal:ctl.signal});
+    if (!response.ok) return null;
+    const frame=await response.json();
+    frame.age+=performance.now()-start;
+    return frame;
+  } catch {
+    return null;
+  } finally {clearTimeout(timeout);}
+}
+async function poll(token) {
+  if (token!==sequence || screen!=='play') return;
+  const frame=await readFrame();
+  if (token!==sequence || screen!=='play') return;
+  if (demo && frame && !problem(frame)) frame.point=position.slice();
+  const now=performance.now();
+  if (latest && frame && frame.at===latest.at && frame.sample===latest.sample) {
+    frame.age=Math.max(frame.age, latest.age+now-received);
+  }
+  latest=frame;
+  received=now;
+  if (document.hidden) pauseRound(round,'Practice stopped while this screen was hidden.');
+  advance(round,frame);
+  if (round.mode==='done') {
+    visit.rounds.push(summary(round));
+    if (visit.rounds.length===visit.planned) return recap();
+    return rest();
+  }
+  renderPlay();
+  setTimeout(()=>poll(token),90);
+}
+
+function cueFor(r) {
+  if (r.mode!=='playing') return TASKS[r.type].cue;
+  if (r.type==='catch') {
+    const diff=ballX(r)-r.x;
+    if (Math.abs(diff)<=halfPaddle(r)) return 'Paddle in place';
+    return diff<0?'Move the paddle left':'Move the paddle right';
+  }
+  if (r.inside) return r.type==='trail'?'Hold until the ring fills':'Inside the ring · Hold steady';
+  const [x,y]=target(r);
+  const dx=x-r.x, dy=y-r.y;
+  return 'Move the dot '+(Math.abs(dx)>Math.abs(dy)? dx>0?'right':'left' : dy<0?'forward':'back');
+}
+function renderPlay() {
+  const r=round;
+  const paused=r.mode==='paused';
+  const waiting=r.mode==='waiting';
+  const active=r.mode==='playing';
+  const remaining=Math.ceil(r.seconds-r.elapsed/1000);
+  textAt('seconds',remaining+' s');
+  textAt('cue',cueFor(r));
+  textAt('points',r.type==='catch' && !r.attempts?'0 caught':resultText(r));
+  $('elapsed').style.width=100*r.elapsed/(1000*r.seconds)+'%';
+  $('cover').hidden=active;
+  if (!active) {
+    textAt('coverTitle',paused?'Paused':waiting?'Getting ready':'Stay steady for '+Math.ceil((SETTLE-r.centred)/1000)+' s');
+    const readyMessage = r.reason===manualPause ? manualPause : 'Board ready. Resume when you and your therapist are ready.';
+    textAt('message',paused ? (canResume()?readyMessage:problem(latest)||'Waiting for the board.') :
+      waiting ? r.reason || 'Waiting for the board.' : 'Your starting position will be the centre.');
+  }
+  const pause=$('pause');
+  const label=paused?'Resume':'Pause';
+  if (pause.textContent.trim()!==label) pause.innerHTML=icon(paused?'next':'pause')+' '+label;
+  pause.disabled=paused&&!canResume();
+  if (!active) return;
+  if (r.type==='catch') {
+    $('paddle').setAttribute('x',r.x-halfPaddle(r));
+    $('ball').setAttribute('cx',ballX(r));
+    $('ball').setAttribute('cy',-198+338*((r.elapsed%ballPeriod(r))/ballPeriod(r)));
+  } else {
+    const [x,y]=target(r);
+    $('zone').setAttribute('transform',`translate(${x} ${y})`);
+    $('ring').setAttribute('fill',r.inside?'#90d5b4':'white');
+    $('dwell').setAttribute('stroke-dasharray',100*r.dwell/dwellTime(r)+' 100');
+    $('dot').setAttribute('cx',r.x);
+    $('dot').setAttribute('cy',r.y);
+  }
+}
+function togglePause() {
+  if (round.mode==='paused') {
+    if (!canResume()) return;
+    position=[0,0];
+    resumeRound(round);
+  } else pauseRound(round,manualPause);
+  renderPlay();
+}
+function rest() {
+  screen='rest';
+  const next=patient().plan[visit.rounds.length];
+  const previous=visit.rounds.at(-1);
+  layout('Rest',`<section class="break"><div class="eyebrow">${heading(previous)} complete</div>
+    <h1>Take a break</h1><p>${resultText(previous)} / ${duration(previous.seconds)} round.</p>
+    <div class="up-next">${icon(next.type,32)}<div><small>Up next / ${settings(next)}</small>
+    <h2>${heading(next)}</h2><p>${TASKS[next.type].cue}</p></div></div>
+    <div class="row"><button class="outline" data-act="end">End session</button>
+    <button class="primary" data-act="next">Start next ${icon('next')}</button></div></section>`,'practice');
+}
+function endEarly() {
+  if (screen==='play') {
+    const before=round.pauses;
+    pauseRound(round,manualPause);
+    round.pauses=before; // Finishing early is recorded separately from rest breaks.
+    renderPlay();
+  }
+  const hasWork=visit.rounds.length || round.elapsed;
+  modal('End this session?',hasWork?'The recap will include your practice so far. Partial sessions stay out of personal bests.':
+    'No practice time yet. Nothing will be saved.','End session',()=>{
+    if (!hasWork) {sequence++;home();return;}
+    if (screen==='play' && round.elapsed) visit.rounds.push(summary(round));
+    recap();
+  });
+}
+function recap() {
+  screen='recap';
+  sequence++;
+  const p=patient();
+  visit.time=Date.now();
+  const prior=p.visits.filter(complete).length;
+  p.visits.unshift(visit);
+  save();
+  const finished=complete(visit);
+  const milestone=finished && [1,3,5,10,20].includes(prior+1);
+  layout('Session recap',`<section class="recap">
+    <div class="eyebrow">Session recap / ${esc(p.name)}</div>
+    <h1>${finished?'Routine complete':'Practice so far'}</h1>
+    <p>${spent(visit)} of practice / ${visit.rounds.filter(r=>r.done).length} of ${visit.planned} exercises completed</p>
+    ${milestone?`<div class="award">${icon('flag')} ${prior===0?'First routine complete':(prior+1)+' routines complete'}</div>`:''}
+    <div class="results">${breakdown(visit)}</div>
+    <fieldset><legend>How did that feel?</legend><p class="muted">Optional. Your therapist can review this with you.</p>
+    <div class="effort">${labels.map((l,i)=>`<button data-act="rate" data-i="${i}" aria-pressed="false">${l}</button>`).join('')}</div>
+    <p class="note" role="status" id="rating">You can skip this question.</p></fieldset>
+    <div class="row"><button class="quiet" data-act="progress">My progress ${icon('next')}</button>
+    <button class="primary" data-act="home">Done ${icon('check')}</button></div></section>`,'practice');
+}
+function rate(i) {
+  visit.effort=visit.effort===labels[i]?null:labels[i];
+  save();
+  document.querySelectorAll('[data-act="rate"]').forEach((b,n)=>b.setAttribute('aria-pressed',visit.effort===labels[n]));
+  textAt('rating',visit.effort==='Hard'?'Discuss the difficulty with your therapist before the next routine.':
+    visit.effort?'Included in your session recap.':'You can skip this question.');
+}
+Object.assign(actions,{start:beginRoutine, pause:togglePause, next:startExercise, end:endEarly, rate});
+document.addEventListener('visibilitychange',()=>{
+  if (screen==='play' && document.hidden) {
+    pauseRound(round,'Practice stopped while this screen was hidden.');
+    renderPlay();
+  }
+});
+function controllable() {
+  return demo && screen==='play' && round.mode==='playing' && !$('dialog').open;
+}
+document.addEventListener('keydown',e=>{
+  if (screen!=='play' || $('dialog').open) return;
+  if (e.key==='Escape') {if (round.mode!=='paused') togglePause();return;}
+  if (!controllable()) return;
+  const steps={ArrowLeft:[-5,0],ArrowRight:[5,0],ArrowUp:[0,5],ArrowDown:[0,-5]};
+  if (e.key==='Home') {position=[0,0];e.preventDefault();}
+  if (Object.hasOwn(steps,e.key)) {
+    e.preventDefault();
+    position=position.map((n,i)=>clamp(n+steps[e.key][i],i?-45:-60,i?45:60));
+  }
+});
+function moveMarker(e) {
+  const field=$('field');
+  const p=field.createSVGPoint();
+  p.x=e.clientX; p.y=e.clientY;
+  const q=p.matrixTransform(field.getScreenCTM().inverse());
+  position=[(q.x-400)*60/325,(230-q.y)*45/175];
+}
+document.addEventListener('pointerdown',e=>{
+  if (controllable() && e.target.closest('#field')) {
+    pointer=e.pointerId;
+    $('field').setPointerCapture(pointer);
+    moveMarker(e);
+  }
+});
+document.addEventListener('pointermove',e=>{
+  if (pointer===e.pointerId && controllable()) moveMarker(e);
+});
+for (const name of ['pointerup','pointercancel','lostpointercapture'])
+  document.addEventListener(name,()=>{pointer=null;});
+if (therapistPath) staff(); else home();
+
+</script>
+</body>
+</html>

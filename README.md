@@ -12,13 +12,15 @@ A therapist sets a routine, opens the selected patient’s view and hands over t
 
 ## Try the two views
 
-From the repository root, use Python 3.10+ to generate a single offline demo.
+Download [Physio_Board_Demo.html](Physio_Board_Demo.html) using **Download raw file** on GitHub. Open the saved file in a browser to try both views offline.
+
+To rebuild the demo after editing the app, run this from the repository root with Python 3.10+.
 
 ```sh
 python live_demo/practice/page.py
 ```
 
-Open **Physio_Board_Demo.html** in a browser. Alternatively run `python live_demo/server.py --fake` and visit [localhost:8765](http://localhost:8765). Both simulations are labelled. Use the arrow keys, Home to centre, or touch the play area after the starting countdown. No USB device, cloud account, npm install or external assets are needed.
+Alternatively, run `python live_demo/server.py --fake` and visit [localhost:8765](http://localhost:8765). Both simulations are labelled. Use the arrow keys, Home to centre, or touch the play area after the starting countdown. No USB device, cloud account, npm install or external assets are needed.
 
 1. Choose **Therapist**. Try the sample profile or add a fictional alias.
 2. In **Edit plan**, agree a weekly practice goal, choose activities, move them into order and set level and time. Try 15 seconds per activity for a short demonstration.
