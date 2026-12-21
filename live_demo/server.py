@@ -1,17 +1,15 @@
-"""Physio-Board live demo (4 load cells).
-Reads the ESP32 on COM3 and shows the board at http://localhost:8765
-
-Run:   python server.py          (real board on COM3)
-       python server.py --fake   (no board: simulated person, for testing the page)
-"""
+"""Physio Board. Run with --fake for a local demonstration or --bench for the old engineering tools."""
 import json, math, random, re, sys, threading, time
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
-import serial
-import firebase_admin
-from firebase_admin import credentials, firestore
+from practice.page import build_page
+
+FAKE = "--fake" in sys.argv
+BENCH = "--bench" in sys.argv
+if not FAKE and __name__ == "__main__":
+    import serial
 
 PORT_NAME = "COM4"    # fallback only: find_port() picks the ESP32's USB chip (CP210x) by itself
 
@@ -33,21 +31,27 @@ FIREBASE_KEY = (
 
 firebase_db = None
 
-try:
+def connect_cloud():
+    global firebase_db, firestore
+    import firebase_admin
+    from firebase_admin import credentials, firestore
     firebase_cred = credentials.Certificate(str(FIREBASE_KEY))
     firebase_app = firebase_admin.initialize_app(firebase_cred)
     firebase_db = firestore.client(firebase_app)
     print(f"[Firebase] Connected to project: {firebase_app.project_id}")
-except Exception as e:
-    print(f"[Firebase] Initialization failed; cloud uploads disabled: {e}")
+
+
+if BENCH and not FAKE:
+    try:
+        connect_cloud()
+    except Exception as e:
+        print(f"[Firebase] Cloud uploads disabled. {e}")
 
 CAL = HERE / "cal.json"          # only stores the board size now
 NAMES = ["FL", "FR", "BL", "BR"]
 SWAY_WINDOW = 10.0    # seconds of CoP used for sway numbers
-FAKE = "--fake" in sys.argv
-
 # ---------- settings: distance between cell centres (mm) ----------
-cfg = {"width_mm": 400.0, "length_mm": 300.0}   # width = left-right, length = front-back
+cfg = {"width_mm": 640.0, "length_mm": 230.0}   # width = left-right, length = front-back
 if CAL.exists():
     old = json.loads(CAL.read_text())
     cfg.update({k: v for k, v in old.items() if k in cfg})
@@ -64,31 +68,59 @@ cop_hist = deque()     # (t, x_mm, y_mm)
 cmd = []
 lock = threading.Lock()
 
+# The screen needs a position, a new sample ID and a way to notice even a short
+# interruption between polls. Publish them together so frames cannot mix.
+frame = {"sample": 0, "at": None, "breaks": 0, "on": False, "ok": False, "point": None}
+frame_lock = threading.Lock()
+
+
+def publish(r=None):
+    now = time.monotonic()
+    with frame_lock:
+        good = r is not None and r["total"] is not None
+        on = good and r["on_board"]
+        if not on or (frame["at"] is not None and now - frame["at"] > 0.55):
+            frame["breaks"] += 1
+        frame.update(sample=frame["sample"] + 1, at=now, on=on, ok=good,
+                     point=r["cop"] if on else None)
+
+
+def practice_frame():
+    with frame_lock:
+        result = frame.copy()
+    at = result["at"]
+    result["at"] = round(at * 1000) if at is not None else 0
+    result["age"] = int((time.monotonic() - at) * 1000) if at is not None else 9999
+    return result
+
+
 SEG = re.compile(r"(\d) (FL|FR|BL|BR): (.*?)(?=\s{3}|$)")
-RAW = re.compile(r"raw (-?\d+)")
+RAW = re.compile(r"(-?\d+) \(raw (-?\d+)\)")
 
 
 def parse_line(line):
-    found = False
-    for m in SEG.finditer(line):
-        i = int(m.group(1)) - 1
-        if not 0 <= i < 4:
-            continue
-        found = True
-        text, c = m.group(3), cells[i]
-        r = RAW.search(text)
-        if r:
-            c["raw"] = int(r.group(1))
+    parts = SEG.findall(line.strip())
+    if not parts:  # boot messages
+        return
+    if [(n, name) for n, name, _ in parts] != list(zip("1234", NAMES)):
+        publish()
+        return
+    for c, (_, _, value) in zip(cells, parts):
+        match = RAW.fullmatch(value)
+        if match and -8388608 < int(match[2]) < 8388607:
+            c["raw"] = int(match[2])
             if c["zero"] is None:
-                c["zero"] = c["raw"]
+                # The firmware already zeroed at boot. Attaching USB later
+                # must not silently count a loaded deck as empty.
+                c["zero"] = c["raw"] - int(match[1])
             c["status"] = "ok"
-        elif "NO SIGNAL" in text:
-            c["status"] = "NO SIGNAL"
-        elif "FULL SCALE" in text:
-            c["status"] = "FULL SCALE"
-    if found:
-        link["status"], link["t"] = "ok", time.time()
+        else:
+            c["status"] = "FULL SCALE" if "FULL SCALE" in value else "NO SIGNAL"
+    link["status"], link["t"] = "ok", time.time()
+    if all(c["status"] == "ok" for c in cells):
         auto_zero()
+    publish(compute())
+    if BENCH:
         add_cop_sample()
 
 
@@ -174,7 +206,7 @@ READY_S = 3           # time to stand still before recording starts
 TEST_S = 30           # recording time
 MAX_GAP_S = 1.5       # no data for longer than this = test is not valid
 RESULTS = HERE / "results.json"      # health data: stays on this PC (in .gitignore)
-results = json.loads(RESULTS.read_text()) if RESULTS.exists() else []
+results = json.loads(RESULTS.read_text()) if BENCH and RESULTS.exists() else []
 test = {"state": "idle", "reason": "", "t0": 0.0, "last": 0.0, "rows": []}   # idle/ready/running/done/stopped
 
 
@@ -282,20 +314,26 @@ def test_status():
 # ---------- serial readers ----------
 def reader():
     while True:
+        ser = serial.Serial()
         try:
-            ser = serial.Serial()
             ser.port, ser.baudrate, ser.timeout = find_port(), 115200, 1
             ser.dtr = False
             ser.rts = False
             ser.open()
+            for c in cells:
+                c["zero"] = None
             link["status"] = "ok"
             while True:
                 if cmd:
                     ser.write(cmd.pop().encode())
                 parse_line(ser.readline().decode(errors="ignore"))
         except Exception as e:
+            publish()
             link["status"] = f"serial error: {e}"
             time.sleep(1)
+        finally:
+            if ser.is_open:
+                ser.close()
 
 
 def fake_reader():
@@ -308,6 +346,10 @@ def fake_reader():
         on = (t % 60) > 4                        # steps off for 4 s every 60 s
         x = 0.25 + 0.15 * math.sin(t * 0.7) + random.gauss(0, 0.02)   # -1 left .. +1 right
         y = 0.1 * math.sin(t * 1.1) + random.gauss(0, 0.02)          # -1 back .. +1 front
+        if not BENCH:
+            # A centred load. Demo controls move the marker in the browser.
+            x, y, on = 0, 0, True
+            per_kg = [21000] * 4
         w = 70 if on else 0
         share = [(1 - x) * (1 + y), (1 + x) * (1 + y), (1 - x) * (1 - y), (1 + x) * (1 - y)]
         parts = []
@@ -316,7 +358,7 @@ def fake_reader():
             raw = int(rest[i] + kg * per_kg[i] + random.gauss(0, 150))
             parts.append(f"{i+1} {NAMES[i]}: {raw - rest[i]} (raw {raw})")
         parse_line("   ".join(parts))
-        time.sleep(0.2)
+        time.sleep(0.1)
 
 
 # ---------- web ----------
@@ -334,6 +376,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        if not BENCH:
+            if u.path in ("/", "/patient", "/therapist"):
+                self.send(self.server.practice_page, "text/html; charset=utf-8")
+            elif u.path == "/practice-data":
+                self.send(practice_frame())
+            elif u.path == "/favicon.ico":
+                self.send_response(204)
+                self.end_headers()
+            else:
+                self.send_error(404)
+            return
         if u.path == "/api/cloud-history":
             if firebase_db is None:
                 self.send({"error": "Firebase is not connected."})
@@ -397,6 +450,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
 
 
-threading.Thread(target=fake_reader if FAKE else reader, daemon=True).start()
-print("Open http://localhost:8765" + ("   (FAKE data)" if FAKE else ""))
-ThreadingHTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
+def make_server(port=8765):
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server.practice_page = build_page(FAKE).encode()
+    return server
+
+
+if __name__ == "__main__":
+    server = make_server()
+    threading.Thread(target=fake_reader if FAKE else reader, daemon=True).start()
+    print("Open http://localhost:8765" + ("   (simulation)" if FAKE else ""))
+    server.serve_forever()

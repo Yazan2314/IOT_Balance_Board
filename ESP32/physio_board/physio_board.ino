@@ -9,7 +9,13 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <Preferences.h>
-#include "pages.h"                    // the web pages, made by make_pages.py
+// Uncomment only when running the old technical tools on a bench.
+// #define BOARD_BENCH
+#ifdef BOARD_BENCH
+#include "pages.h"
+#else
+#include "practice.h"
+#endif
 
 // ---------- settings ----------
 const int PIN_SCK = 19;                          // shared clock of the 4 HX711
@@ -28,6 +34,7 @@ struct Live {
   long raw[4]; bool ok[4];
   float total, leftPct, frontPct, x, y;          // x: + = right, y: + = front (mm)
   bool onBoard, allOk;
+  unsigned long sample, at, breaks; // a missed step-off must survive until the next poll
 };
 struct Result { char time[17]; float leftPct, frontPct, pathMm, speed, area, rateHz; };
 struct Point { int16_t x, y; };                  // weight centre in 0.1 mm
@@ -169,6 +176,16 @@ Live getLive() {
   return d;
 }
 
+// The practice page never needs corner values or test history.
+String practiceJson() {
+  Live d = getLive();
+  String s = "{\"sample\":" + String(d.sample) + ",\"at\":" + String(d.at) +
+    ",\"age\":" + String(millis() - d.at) + ",\"breaks\":" + String(d.breaks);
+  s += String(",\"ok\":") + (d.allOk ? "true" : "false") +
+    ",\"on\":" + (d.onBoard ? "true" : "false") + ",\"point\":";
+  return s + (d.onBoard ? "[" + num(d.x) + "," + num(d.y) + "]" : String("null")) + "}";
+}
+
 // Live numbers (home page and game)
 String dataJson() {
   Live d = getLive();
@@ -229,6 +246,16 @@ void webTask(void*) {
   bool ok = WiFi.softAP(WIFI_NAME, wifiPassword.c_str());
   Serial.println(ok ? "Wi-Fi ready: open http://192.168.4.1" : "Wi-Fi FAILED");
 
+#ifndef BOARD_BENCH
+  auto screen = [] {
+    web.sendHeader("Cache-Control", "no-store");
+    web.send_P(200, "text/html; charset=utf-8", PRACTICE_PAGE);
+  };
+  web.on("/", screen);
+  web.on("/patient", screen);
+  web.on("/therapist", screen);
+  web.on("/practice-data", [] { sendJson(practiceJson()); });
+#else
   web.on("/", [] { web.send_P(200, "text/html; charset=utf-8", HOME_PAGE); });
   web.on("/test", [] { web.send_P(200, "text/html; charset=utf-8", TEST_PAGE); });
   web.on("/check", [] { web.send_P(200, "text/html; charset=utf-8", CHECK_PAGE); });
@@ -253,6 +280,7 @@ void webTask(void*) {
     xSemaphoreGive(lock_);
     sendJson("{\"error\":\"\"}");
   });
+#endif
   web.begin();
   for (;;) { web.handleClient(); vTaskDelay(pdMS_TO_TICKS(2)); }
 }
@@ -291,7 +319,12 @@ void loop() {
   if (now.allOk && !now.onBoard)                 // empty board: zero slowly follows drift
     for (int i = 0; i < 4; i++) zero[i] += ZERO_FOLLOW * (now.raw[i] - zero[i]);
 
-  xSemaphoreTake(lock_, portMAX_DELAY); live = shown; xSemaphoreGive(lock_);
+  shown.at = millis();
+  xSemaphoreTake(lock_, portMAX_DELAY);
+  shown.sample = live.sample + 1;
+  shown.breaks = live.breaks + (!shown.onBoard || shown.at - live.at > 550 ? 1 : 0);
+  live = shown;
+  xSemaphoreGive(lock_);
 
   if (Serial.available()) {                      // commands over USB
     char k = Serial.read();
