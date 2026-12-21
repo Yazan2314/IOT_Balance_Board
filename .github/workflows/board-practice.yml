@@ -1,0 +1,38 @@
+name: Practice and ESP32 checks
+
+on:
+  push:
+    branches: [feature/guided-rehab]
+    paths:
+      - 'ESP32/**'
+      - 'live_demo/**'
+      - 'tests/**'
+      - '.github/workflows/board-practice.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+      - name: Check the shared page and practice logic
+        run: |
+          python3 ESP32/physio_board/make_pages.py
+          git diff --exit-code -- ESP32/physio_board/practice.h
+          node --test tests/practice.test.js
+          python3 -m unittest discover -s tests -v
+      - uses: arduino/setup-arduino-cli@b3cda96fddef6af6c56b4c5efb5c47e2357935db # v2
+      - name: Compile the ESP32 Dev Module firmware
+        run: |
+          index=https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index --additional-urls "$index"
+          arduino-cli core install esp32:esp32@2.0.17 --additional-urls "$index"
+          arduino-cli compile --fqbn esp32:esp32:esp32 ESP32/physio_board
