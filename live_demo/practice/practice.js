@@ -109,7 +109,8 @@ function renderPlay() {
   $('cover').hidden=active;
   if (!active) {
     textAt('coverTitle',paused?'Paused':waiting?'Getting ready':'Stay steady for '+Math.ceil((SETTLE-r.centred)/1000)+' s');
-    textAt('message',paused ? (canResume()?r.reason:problem(latest)||'Waiting for the board.') :
+    const readyMessage = r.reason===manualPause ? manualPause : 'Board ready. Resume when you and your therapist are ready.';
+    textAt('message',paused ? (canResume()?readyMessage:problem(latest)||'Waiting for the board.') :
       waiting ? r.reason || 'Waiting for the board.' : 'Your starting position will be the centre.');
   }
   const pause=$('pause');

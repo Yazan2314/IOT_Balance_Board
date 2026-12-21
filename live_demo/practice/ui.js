@@ -7,8 +7,9 @@ const esc = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replac
   .replaceAll('"','&quot;').replaceAll("'",'&#39;');
 const pad = n => String(n).padStart(2,'0');
 function duration(seconds) {
-  const t = Math.round(seconds);
-  return t >= 60 ? Math.floor(t/60) + ' min' + (t%60 ? ' '+t%60+' s' : '') : t + ' s';
+  const t = Math.round(seconds*10)/10;
+  if (seconds>0 && !t) return 'Under 0.1 s';
+  return t >= 60 ? Math.floor(t/60) + ' min' + (t%60 ? ' '+(Math.round((t%60)*10)/10)+' s' : '') : t + ' s';
 }
 const totalTime = plan => plan.reduce((s,r) => s+r.seconds,0);
 const spent = v => duration(v.rounds.reduce((s,r) => s+r.elapsed,0)/1000);
