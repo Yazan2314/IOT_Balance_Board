@@ -65,8 +65,11 @@ After `git pull`, or after a change in `web/`, run `npm install` and `npm run bu
 Where things are: `web/src/app` (addresses), `web/src/components` (screens), `web/src/lib` (words, limits, exercises, server API),
 `web/src/hooks` (live board, patient, session). Colours and font: `web/src/app/globals.css`.
 
-**Tests** (no board, no internet): `python -m unittest discover -s tests`, `node --test tests/cues.test.js tests/words.test.js`,
+**Tests** (no board, no internet): `python -m unittest discover -s tests`, `node --test tests/cues.test.js tests/words.test.js tests/practice.test.js`,
 and in `web/`: `npm test`, `npm run types`, `npm run lint`.
+
+**Nawar's practice pages** (guided routine, [Documentation/PRODUCT.md](Documentation/PRODUCT.md)) have their own server:
+`python live_demo/practice_server.py`, or with `--fake`. Run only one of the two servers at a time (same port, same USB cable).
 
 The 10 user stories and where to find them: [Documentation/USER_STORIES.md](Documentation/USER_STORIES.md).
 

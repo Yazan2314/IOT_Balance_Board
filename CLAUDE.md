@@ -5,7 +5,7 @@ Team: Yaman Dahly, Yazan Magamsih, Noar Sgier. Technion students, basic English:
 give short, simple answers, explain every code change before making it, keep code
 minimal and commented so every team member can explain it at the demo.
 
-## START HERE: state on 2026-12-22 (branch `feature/firebase-integration`)
+## START HERE: state on 2026-12-22 (branch `main`)
 **This part is newer than everything below. Where they differ, trust this part.**
 
 What we have:
@@ -16,6 +16,9 @@ What we have:
 - Addresses: `/app/therapist`, `/app/patient`, `/app/summary?patient=ID&date=2026-12-22`. Old pages `/therapist`, `/patient`, `/game`,
   `/test`, `/voice`, `/report` still work. Do not delete them until Yazan says so.
 - Results: `live_demo/clinic.json` (health data, NEVER commit). `store.py` = patients, results, goals, weeks, cloud copy.
+- Nawar's practice pages (PR #2, `Documentation/PRODUCT.md`) are kept: `live_demo/practice/`, with their own server
+  `live_demo/practice_server.py` (this is the `server.py` of the old `main`). Run only one server at a time: same port, same USB cable.
+  The Wi-Fi firmware `ESP32/physio_board` also shows these pages; its old pages need `#define BOARD_BENCH`. Our app uses `ESP32/cell_test`.
 - The Firebase key is not in git. `server.py` says where it looks for it.
 
 Where things are in `web/src`:
@@ -38,7 +41,7 @@ Tested only with `--fake`: unit tests, and every button in a browser at phone, t
 **NOT tested yet:** the real board with the new app (limits "leaning" and "moving a lot" in `use-board.ts` are guesses), the copy of the new
 data to the real Firebase, real voice sound, a real phone (the server opens only on the same PC).
 Next: 1. fix the cells (BR = D25 showed FULL SCALE, FR = D27 had a loose contact), 2. test with the real board and a person,
-3. check the Firebase copy, 4. decide what to do with Nawar's practice pages: they are on `main` (PR #2), not in this branch.
+3. check the Firebase copy, 4. agree with Nawar which app we show and develop: `web/` or the practice pages.
 
 ---
 Older notes from here. The hardware, pins, formulas and rules are still right. The parts about Flutter, RTDB, "no Firebase" and
