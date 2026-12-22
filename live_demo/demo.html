@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Balance Board: design demo (simulated data)</title>
+<!-- DESIGN DEMO ONLY. Everything is in this one file: no server, no board, no internet, nothing is saved. -->
+<style>
+/* ---------- the design: 6 colours, 1 font ---------- */
+:root {
+  --sea: #1246c8;        /* the one strong colour. It means "look here" */
+  --deep: #0c2f8c;       /* the same colour, darker: the water in front, pressed buttons */
+  --dawn: #f8e6e1;       /* the sky */
+  --mist: #b7c7ea;       /* last week, the quiet side */
+  --pale: #e8eefb;
+  --ink: #131c3b;        /* text */
+  --soft: #4b5679;       /* less important text */
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body { font-family: Bahnschrift, "DIN Alternate", Roboto, "Segoe UI", sans-serif; color: var(--ink); background: #fff; line-height: 1.4; display: flex; flex-direction: column; }
+h1, h2, h3, p, dl, dd { margin: 0; }
+button, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 4px solid var(--ink); outline-offset: 3px; }
+.go { background: var(--sea); color: #fff; border: 0; border-radius: 99px; font-size: 1.35rem; font-weight: 600; padding: .75em 1.5em; }
+.go:hover { background: var(--deep); }
+.quiet { background: none; border: 0; padding: 10px 0; font-size: 1.05rem; text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1px; }
+.quiet:hover { text-decoration-thickness: 3px; }
+
+/* ---------- bar of the demo (not part of the app) ---------- */
+#bar { background: var(--ink); color: #fff; padding: 8px 16px; display: flex; gap: 6px 22px; flex-wrap: wrap; align-items: center; font-size: .92rem; }
+#bar div { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+#bar button { background: none; color: #fff; border: 0; padding: 7px 11px; border-radius: 4px; }
+#bar button:hover { background: #2b3660; } #bar button[aria-pressed=true] { background: #fff; color: var(--ink); }
+#bar :focus-visible { outline-color: #fff; outline-offset: 1px; }
+#screens { flex: 1; min-height: 0; display: flex; }
+.screen { flex: 1 1 0; min-width: 0; container-type: inline-size; overflow: auto; }
+
+/* ---------- patient screen ---------- */
+#patient { background: var(--dawn); position: relative; overflow: hidden; text-align: center; min-height: 540px; }
+#sea { position: absolute; inset: 0; width: 100%; height: 100%; }
+#sky { position: absolute; inset: 0 0 auto; padding: 18px 20px; }
+#sky .top { display: flex; justify-content: space-between; align-items: center; }
+#say { font-size: clamp(2.1rem, 7.4cqw, 5.2rem); font-weight: 600; line-height: 1.08; letter-spacing: -.01em; margin: 2cqh auto 0; max-width: 15em; text-wrap: balance; min-height: 1.1em; }
+#facts { position: absolute; inset: auto 0 0; padding: 0 4cqw 5%; color: #fff; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3cqw; }
+#facts b { display: block; font-size: clamp(1.25rem, 3.1cqw, 2.3rem); font-weight: 600; line-height: 1.15; } #facts span { font-size: clamp(.95rem, 1.6cqw, 1.2rem); }
+#ring text { font-family: inherit; fill: var(--ink); text-anchor: middle; }
+@container (max-width: 620px) {
+  #say { font-size: 2.5rem; margin-top: 10px; }
+  #facts { grid-template-columns: 1fr; gap: 8px; padding-bottom: 18px; } #facts > div { display: flex; justify-content: center; align-items: baseline; gap: 8px; flex-wrap: wrap; } #facts b { font-size: 1.35rem; }
+}
+
+/* ---------- therapist screen ---------- */
+#head { background: var(--dawn); position: relative; padding: 26px 4cqw 84px; }
+#head svg { position: absolute; left: 0; bottom: -1px; width: 100%; height: 70px; }
+#head .row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 18px 40px; position: relative; }
+#who { font: inherit; font-size: clamp(2.2rem, 5.5cqw, 4rem); font-weight: 600; line-height: 1.1; border: 0; background: none; padding: 0; margin-left: -4px; max-width: 100%; cursor: pointer; field-sizing: content; }
+#who option { font-size: 1.1rem; }
+#status { font-size: 1.45rem; margin-top: 6px; }
+#start { min-width: 270px; display: grid; justify-items: start; }
+#start select { min-height: 44px; field-sizing: content; border: 0; background: none; font-size: 1.05rem; padding: 10px 0; text-decoration: underline; text-underline-offset: 5px; }
+#cards { display: grid; grid-template-columns: repeat(12, 1fr); gap: 44px 0; padding: 40px 0 0; }
+.card { padding: 8px 4cqw; min-width: 0; }
+.card h2 { font-size: 1.1rem; font-weight: 400; color: var(--soft); }
+.card h3 { font-size: clamp(1.6rem, 3cqw, 2.3rem); font-weight: 600; line-height: 1.15; text-wrap: balance; margin: 2px 0 14px; }
+.card .number { font-size: 3.6rem; font-weight: 600; line-height: 1; color: var(--sea); } .card .number small { font-size: 1.15rem; font-weight: 400; color: var(--soft); }
+.card p { font-size: 1.15rem; max-width: 34em; margin-top: 8px; }
+.card .idea { border-left: 5px solid var(--sea); padding-left: 14px; margin-top: 16px; }
+.card svg { display: block; width: 100%; height: auto; margin: 6px 0 14px; } .card svg text { font-family: inherit; fill: var(--ink); }
+.s { font-size: 15px; } .m { font-size: 19px; }
+.more { display: flex; flex-wrap: wrap; gap: 0 26px; margin-top: 10px; }
+details { min-width: 0; } details[open] { flex-basis: 100%; }
+summary { cursor: pointer; padding: 10px 0; font-size: 1.05rem; text-decoration: underline; text-underline-offset: 5px; list-style: none; width: fit-content; } summary::-webkit-details-marker { display: none; }
+details p { margin: 0 0 8px; font-size: 1.05rem; }
+dl { display: grid; grid-template-columns: auto auto; gap: 4px 22px; justify-content: start; font-variant-numeric: tabular-nums; } dt { color: var(--soft); }
+/* every card has its own place and its own ground */
+#c-steady { grid-column: span 5; }
+#c-sides { grid-column: span 7; background: var(--dawn); padding-block: 34px; }
+#c-reach { grid-column: span 7; background: var(--pale); padding-block: 34px; }
+#c-control { grid-column: span 5; padding-block: 34px; }
+#c-practice { grid-column: span 12; background: var(--sea); color: #fff; padding-block: 38px; display: grid; grid-template-columns: 5fr 7fr; gap: 30px 60px; }
+#c-practice h2, #c-practice .number, #c-practice .number small, #c-practice dt { color: #fff; } #c-practice .idea { border-color: #fff; } #c-practice :focus-visible { outline-color: #fff; }
+#week { display: grid; grid-template-columns: repeat(7, 1fr); align-items: end; text-align: center; gap: 6px; font-size: 1.05rem; align-self: center; }
+#week i { display: block; width: min(100%, 54px); aspect-ratio: 1; margin: 6px auto; border-radius: 50%; border: 3px solid #fff; } #week .on i { background: #fff; } #week .later i { border-style: dashed; } #week .today { font-weight: 700; text-decoration: underline; text-underline-offset: 5px; }
+#plan { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 5cqw; padding: 44px 4cqw 10px; } #plan h2 { grid-column: 1 / -1; font-size: 1.8rem; margin-bottom: 8px; }
+#plan details { border-top: 3px solid var(--ink); } #plan summary { font-size: 1.3rem; font-weight: 600; text-decoration: none; width: 100%; padding: 14px 0; } #plan summary::after { content: '+'; position: absolute; right: 0; top: 14px; font-size: 1.8rem; line-height: 1; } #plan details[open] summary::after { content: '\2212'; } #plan summary { position: relative; } #plan summary b { font-weight: 600; } #plan summary span { padding-right: 34px; display: block; font-size: 1.05rem; font-weight: 400; color: var(--soft); } #plan summary:hover { color: var(--sea); }
+#plan label { display: block; margin-bottom: 12px; } #plan select, #plan textarea { display: block; width: 100%; font-size: 1.1rem; padding: 10px; border: 2px solid var(--ink); border-radius: 4px; background: #fff; }
+#foot { padding: 34px 4cqw 60px; display: flex; flex-wrap: wrap; gap: 14px 40px; justify-content: space-between; align-items: center; } #foot p { max-width: 38em; font-size: 1.1rem; }
+@container (max-width: 560px) { .s { font-size: 22px; } .m { font-size: 27px; } #c-sides .m { font-size: 24px; } }
+@container (max-width: 860px) {
+  .card, #c-steady, #c-sides, #c-reach, #c-control, #c-practice { grid-column: span 12; padding-inline: 22px; }
+  #c-practice { grid-template-columns: 1fr; } #cards { gap: 26px 0; } #c-control { padding-block: 8px; }
+  #head, #foot, #plan { padding-inline: 22px; } #plan { grid-template-columns: 1fr; }
+}
+
+/* ---------- windows ---------- */
+dialog { border: 0; padding: 34px; max-width: 680px; width: calc(100% - 32px); color: var(--ink); border-radius: 6px; } dialog::backdrop { background: rgba(19, 28, 59, .6); }
+dialog h2 { font-size: 2rem; line-height: 1.15; margin-bottom: 14px; } dialog li { margin: 0 0 14px; font-size: 1.15rem; } dialog ul { padding: 0; list-style: none; } dialog li b { display: block; }
+#pick { background: var(--sea); color: #fff; } #pick button { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 2px solid rgba(255,255,255,.4); color: #fff; padding: 20px 0; font-size: 1.7rem; font-weight: 600; } #pick button span { display: block; font-size: 1.1rem; font-weight: 400; } #pick button:hover { padding-left: 12px; background: var(--deep); } #pick :focus-visible { outline-color: #fff; }
+@media (prefers-reduced-motion: no-preference) { #pick button { transition: padding .2s; } }
+</style>
+</head>
+<body>
+
+<div id="bar">
+  <b>Design demo, simulated data</b>
+  <div id="views"><button data-view="patient" aria-pressed="true">Patient screen</button><button data-view="therapist" aria-pressed="false">Therapist screen</button><button data-view="both" aria-pressed="false">Both</button></div>
+  <div id="moods"><span>The patient:</span><button data-mood="steady" aria-pressed="true">is steady</button><button data-mood="left" aria-pressed="false">leans left</button><button data-mood="right" aria-pressed="false">leans right</button><button data-mood="drift" aria-pressed="false">moves a lot</button><button data-mood="off" aria-pressed="false">steps off</button></div>
+</div>
+
+<div id="screens">
+  <!-- ================= PATIENT ================= -->
+  <section class="screen" id="patient" aria-label="Patient screen">
+    <svg id="sea" aria-hidden="true">
+      <path id="far" fill="#b7c7ea"/>
+      <path id="near" fill="#1246c8"/>
+      <g id="ring"><circle r="100" fill="#fff"/><circle r="86" fill="none" stroke="#e8eefb" stroke-width="16"/>
+        <circle id="arc" r="86" fill="none" stroke="#1246c8" stroke-width="16" stroke-linecap="round" transform="rotate(-90)" pathLength="100"/>
+        <text id="score" y="14" font-size="78" font-weight="600"></text><text id="scoreText" y="42" font-size="19"></text></g>
+      <path id="front" fill="#1246c8" opacity=".78"/>
+    </svg>
+    <div id="sky"><div class="top"><span id="pName" style="font-size:1.15rem"></span><button class="quiet" id="choose">Choose an exercise</button></div>
+      <h1 id="say" role="status"></h1></div>
+    <div id="facts"></div>
+  </section>
+
+  <!-- ================= THERAPIST ================= -->
+  <section class="screen" id="therapist" aria-label="Therapist screen" hidden>
+    <header id="head"><div class="row">
+      <div><select id="who" aria-label="Patient"></select><p id="status" role="status"></p></div>
+      <div id="start"><button class="go" id="main"></button><select id="what" aria-label="Exercise"></select></div>
+    </div><svg aria-hidden="true"><path id="line2" fill="#b7c7ea"/><path id="line" fill="#ffffff"/></svg></header>
+    <div id="cards"></div>
+    <section id="plan"><h2>Plan for this patient</h2>
+      <details><summary><b>Difficulty</b><span>Medium circles, normal speed, 60 seconds</span></summary><label>Circle size<select><option>Large</option><option selected>Medium</option><option>Small</option></select></label><label>Speed<select><option>Slow</option><option selected>Normal</option><option>Fast</option></select></label><label>Time<select><option>30 seconds</option><option selected>60 seconds</option><option>90 seconds</option></select></label></details>
+      <details><summary><b>Goal</b><span>Walk to the shop without a stick</span></summary><label>Goal in the patient's own words<textarea rows="2">Walk to the shop without a stick</textarea></label></details>
+      <details><summary><b>Notes</b><span>1 note from Monday</span></summary><label>What did you see today?<textarea rows="4">Held the chair in the first test.</textarea></label></details></section>
+    <div id="foot"><p>We compare each patient only with their own results, on the same board and the same standing place. The app gives ideas. You decide.</p><button class="go" id="open">Open the session summary</button></div>
+  </section>
+</div>
+
+<dialog id="pick" aria-labelledby="pickT"><h2 id="pickT">What do you want to do?</h2><div id="kinds"></div><button data-close>Go back</button></dialog>
+<dialog id="report"></dialog>
+
+<script>
+// ================= 1. SIMULATED DATA =================
+// The same numbers that the real app already saves: the average of this week and of last week.
+// speed = sway speed (mm/s), left = weight on the left leg (%), reach = mm to each side, zone = time in the zone (%)
+const PATIENTS = {
+  'Patient 01': { goal: 3, days: [1, 1, 0, 0, 0, 0, 0], circles: 9,
+    now:  { speed: 14, area: 410, tests: 2, left: 41, reach: { left: 44, right: 68, front: 41, back: 27 }, zone: 78, cues: 3, count: 2 },
+    last: { speed: 25, area: 760, tests: 2, left: 34, reach: { left: 30, right: 66, front: 38, back: 25 }, zone: 56, cues: 7, count: 3 } },
+  'Patient 02': { goal: 2, days: [1, 0, 2, 0, 0, 0, 0], circles: 6,
+    now:  { speed: 22, area: 640, tests: 1, left: 54, reach: { left: 58, right: 55, front: 36, back: 30 }, zone: 48, cues: 8, count: 3 },
+    last: { speed: 19, area: 590, tests: 2, left: 56, reach: { left: 60, right: 52, front: 37, back: 28 }, zone: 52, cues: 7, count: 2 } },
+  'Patient 03 (new)': { goal: 3, days: [0, 0, 1, 0, 0, 0, 0], circles: 4,
+    now:  { speed: 30, area: 980, tests: 1, left: 62, reach: { left: 61, right: 35, front: 30, back: 22 }, zone: 35, cues: 9, count: 1 },
+    last: null } };
+const TODAY = 2, DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const KINDS = { test: ['Standing test', 'Stand still for 30 seconds'], game: ['Circles game', 'Move the ball with your weight'], voice: ['Voice balance', 'Listen, without looking at the screen'] };
+
+// ================= 2. THE SIMPLE WORDS =================
+// One place for all sentences. The cards and the session summary use the same ones.
+const score = speed => Math.round(Math.max(0, Math.min(100, 100 - 2 * (speed - 5))));      // our own scale
+const cm = mm => (mm / 10).toFixed(1) + ' cm';
+const CLEAR = 0.4;        // sway speed: only a change of about 40 % is clearly real
+// 'better', 'same', 'more' (moves more) or 'first' (no last week)
+function trend(p) {
+  if (!p.last) return 'first';
+  const change = (p.now.speed - p.last.speed) / p.last.speed;
+  return change <= -CLEAR ? 'better' : change >= CLEAR ? 'more' : 'same';
+}
+// Limits for the other cards are OUR OWN choice: smaller changes are called "about the same"
+const change = (now, last, limit, up, down) => last == null ? 'First week, nothing to compare yet.' : Math.abs(now - last) < limit ? 'About the same as last week.' : now > last ? up : down;
+
+function words(p) {
+  const n = p.now, l = p.last, t = trend(p), less = n.left < 45 ? 'left' : n.left > 55 ? 'right' : '';
+  const r = n.reach, short = r.left < r.right * 0.8 ? 'left' : r.right < r.left * 0.8 ? 'right' : '';
+  const off = v => Math.abs(v - 50), far = x => short ? x[short] : (x.left + x.right) / 2;
+  return {
+    steady: { name: 'Steadiness',
+      say: { better: 'Clearly steadier than last week', same: 'About the same as last week', more: 'Moves clearly more than last week', first: 'First week, nothing to compare yet' }[t],
+      number: score(n.speed), unit: 'out of 100', change: l ? `Last week the score was ${score(l.speed)}.` : 'Test again next week to see a change.',
+      idea: { better: 'Try a smaller target or a longer hold.', same: 'Keep the same plan and test again next week.', more: 'Check the standing place and the board, then test again.', first: 'One more test this week makes the number more sure.' }[t],
+      what: 'Everybody moves a little while standing still. We measure how fast. Slower means steadier. The score from 0 to 100 is our own scale, not a medical score. We call a change clear only when the speed changes by about 40%.',
+      raw: [['Sway speed', n.speed + ' mm/s', l && l.speed + ' mm/s'], ['Sway area', n.area + ' mm²', l && l.area + ' mm²'], ['Tests', n.tests, l && l.tests]] },
+    sides: { name: 'Left and right balance', less,
+      say: less ? `Less weight on the ${less} leg` : 'Weight is about even on both legs',
+      number: null, change: l ? change(-off(n.left), -off(l.left), 5, 'More even than last week.', 'Less even than last week.') : change(0, null),
+      idea: less ? `Add exercises that move the weight to the ${less}.` : 'Keep both sides in the exercises.',
+      what: 'How the weight is shared between the two legs in the standing test. The leg with less weight is blue in the picture. The number is right only when the feet are on the marked places.',
+      raw: [['Left leg', n.left + '%', l && l.left + '%'], ['Right leg', 100 - n.left + '%', l && 100 - l.left + '%']] },
+    reach: { name: 'Safe reach', short,
+      say: short ? `Reaches less to the ${short}` : 'Reaches about the same to the left and right',
+      number: cm(far(r)), unit: short ? `to the ${short}` : 'to each side',
+      change: l ? change(far(r) / far(l.reach), 1, 0.25, `Further than last week (${cm(far(l.reach))}).`, `Less than last week (${cm(far(l.reach))}).`) : change(0, null),
+      idea: short ? `Practise slow leaning to the ${short}, with support close by.` : 'Practise all four directions.',
+      what: 'How far the patient moves the weight to each side in the circles game without stepping off. It shows how far they went today, not how far they could go.',
+      raw: ['left', 'right', 'front', 'back'].map(s => [s[0].toUpperCase() + s.slice(1), r[s] + ' mm', l && l.reach[s] + ' mm']) },
+    control: { name: 'Control',
+      say: n.zone >= 70 ? 'Stays in the zone most of the time' : n.zone >= 40 ? 'Stays in the zone about half of the time' : 'Is outside the zone most of the time',
+      number: n.zone + '%', unit: 'of the time in the zone', change: change(n.zone, l && l.zone, 15, `More than last week (${l && l.zone}%).`, `Less than last week (${l && l.zone}%).`),
+      idea: n.zone >= 70 ? 'Try a smaller zone.' : n.zone >= 40 ? 'Keep the same zone.' : 'Try a larger zone.',
+      what: 'How long the patient stays close to the middle in the voice exercise. We compare only exercises with the same zone size.',
+      raw: [['Time in the zone', n.zone + '%', l && l.zone + '%'], ['Voice cues', n.cues, l && l.cues]] },
+    practice: { name: 'Practice',
+      say: n.count >= p.goal ? 'The goal of this week is reached' : `${p.goal - n.count} more to reach the goal of this week`,
+      number: n.count, unit: `of ${p.goal} exercises this week`, change: l ? `Last week: ${l.count}.` : change(0, null),
+      idea: n.count >= p.goal ? 'Choose the next goal together.' : 'Plan the next exercise together.',
+      what: 'All tests and games of this week, from Sunday to Saturday. You and the patient choose the goal together.',
+      raw: [['Exercises', n.count, l && l.count], ['Goal', p.goal, l && p.goal]] } };
+}
+
+// What the patient reads. Short, friendly, no numbers
+function patientSays() {
+  if (mood === 'off') return 'Step on the board';
+  if (run) return { test: 'Stand still', game: 'Move to the circle', voice: 'Look ahead and listen' }[run.kind];
+  if (moving > 0.55) return 'Slow down and stand still';
+  const a = Math.abs(lean);
+  return a < 0.2 ? 'You are steady' : `You lean ${a < 0.75 ? 'a little ' : ''}to the ${lean < 0 ? 'left' : 'right'}`;
+}
+
+// ================= 3. SMALL HELPERS =================
+const $ = id => document.getElementById(id);
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+// The surface of the water at place x. lean -1 = left side is low, 1 = right side is low
+const surface = (x, w, base, height, t, k = 1) => base + lean * 0.13 * (x - w / 2) * k + height * (Math.sin(x / 95 + t * 1.3) + 0.5 * Math.sin(x / 41 - t * 1.9));
+function water(path, w, h, base, height, t, k) {
+  let d = `M0 ${h} `;
+  for (let i = 0; i <= 120; i++) { const x = w * i / 120; d += `L${x.toFixed(1)} ${surface(x, w, base, height, t, k).toFixed(1)} `; }
+  path.setAttribute('d', d + `L${w} ${h}Z`);
+}
+
+// ================= 4. THE PICTURES OF THE CARDS =================
+const draw = {
+  // two lines of water: last week and this week. A calm line = a steady patient
+  steady(p) {
+    const wave = (speed, y) => { let d = ''; for (let x = 0; x <= 400; x += 4) d += `${x ? 'L' : 'M'}${x} ${(y + Math.min(speed, 40) * Math.sin(x / 13) * (0.7 + 0.3 * Math.sin(x / 37))).toFixed(1)}`; return d; };
+    const line = (speed, y, colour, text) => `<path d="${wave(speed, y)}" fill="none" stroke="${colour}" stroke-width="6" stroke-linecap="round"/><text x="400" y="${y + 56}" text-anchor="end" class="s">${text}</text>`;
+    return `<svg viewBox="0 -12 400 ${p.last ? 200 : 104}" role="img" aria-label="A calm line means steady">` +
+      line(p.now.speed, 28, '#1246c8', 'this week') + (p.last ? line(p.last.speed, 124, '#b7c7ea', 'last week') : '') + '</svg>';
+  },
+  // the patient from above, on the board. The side with less weight is blue
+  sides(p, w) {
+    const colour = s => w.less === s ? '#1246c8' : '#b7c7ea';
+    // one half of the body: shoe, arm and shoulder. The right half is the mirror picture of the left half
+    const half = s => `<g fill="${colour(s)}" ${s === 'right' ? 'transform="matrix(-1 0 0 1 560 0)"' : ''}>
+      <path d="M231 96C226 72 229 54 245 54s20 18 15 42z"/>
+      <path d="M278 88C246 86 206 92 190 112C178 128 172 150 176 166C179 178 194 178 198 167C201 156 204 150 212 146C232 152 258 154 278 154Z"/></g>`;
+    return `<svg viewBox="0 0 560 216" role="img" aria-label="The patient from above. Left leg ${p.now.left} percent, right leg ${100 - p.now.left} percent">
+      <rect x="128" y="12" width="304" height="192" rx="6" fill="#fff"/>${half('left')}${half('right')}
+      <ellipse cx="280" cy="118" rx="29" ry="34" fill="#131c3b"/><path d="M272 87l8-13 8 13z" fill="#131c3b"/><path d="M251 112q-8 6 0 14M309 112q8 6 0 14" fill="none" stroke="#131c3b" stroke-width="6" stroke-linecap="round"/>
+      <text x="112" y="112" font-size="50" font-weight="600" text-anchor="end">${p.now.left}%</text><text x="112" y="142" class="m" text-anchor="end">left leg</text>
+      <text x="448" y="112" font-size="50" font-weight="600">${100 - p.now.left}%</text><text x="448" y="142" class="m">right leg</text></svg>`;
+  },
+  // how far to each side. Blue = this week, line = last week
+  reach(p, w) {
+    const r = p.now.reach, shape = r => `M${280 - r.left * 2} 112L280 ${112 - r.front * 1.6}L${280 + r.right * 2} 112L280 ${112 + r.back * 1.6}Z`;
+    const side = (x, a, s) => `<text x="${x}" text-anchor="${a}" class="m" font-weight="${w.short === s ? 700 : 400}"><tspan x="${x}" y="108">${s}</tspan><tspan x="${x}" dy="1.2em">${cm(r[s])}</tspan></text>`;
+    const line = (y, s) => `<text x="280" y="${y}" text-anchor="middle" class="m">${s} ${cm(r[s])}</text>`;
+    return `<svg viewBox="0 0 560 218" role="img" aria-label="Reach to the four sides"><path d="${shape(r)}" fill="#1246c8"/>` +
+      (p.last ? `<path d="${shape(p.last.reach)}" fill="none" stroke="#131c3b" stroke-width="3" stroke-dasharray="7 6"/>` : '') +
+      `<circle cx="280" cy="112" r="6" fill="#fff"/>` + side(280 - r.left * 2 - 16, 'end', 'left') + side(280 + r.right * 2 + 16, 'start', 'right') +
+      line(112 - r.front * 1.6 - 14, 'front') + line(112 + r.back * 1.6 + 32, 'back') + '</svg>' + (p.last ? '<p style="margin:0 0 14px;font-size:1rem">Dashed line: last week</p>' : '');
+  },
+  // 50 moments: inside the zone = full, outside = empty
+  control(p) {
+    let s = '';
+    for (let i = 0; i < 50; i++) {
+      const inside = i < p.now.zone / 2, a = i * 2.4, r = inside ? 58 * Math.sqrt(i / (p.now.zone / 2)) : 76 + (i * 7) % 26;
+      s += `<circle cx="${(200 + r * 1.5 * Math.cos(a)).toFixed(1)}" cy="${(92 + r * 0.82 * Math.sin(a)).toFixed(1)}" r="5" ${inside ? 'fill="#1246c8"' : 'fill="none" stroke="#4b5679" stroke-width="2"'}/>`;
+    }
+    return `<svg viewBox="0 0 400 184" role="img" aria-label="${p.now.zone} percent of the time inside the zone"><ellipse cx="200" cy="92" rx="100" ry="55" fill="#e8eefb"/>${s}</svg>`;
+  },
+  practice: () => '' };
+
+function card(id, p, w) {
+  const c = w[id];
+  const raw = `<dl><dt></dt><dd>${p.last ? 'this week, last week' : 'this week'}</dd>${c.raw.map(([a, b, l]) => `<dt>${a}</dt><dd>${b}${l != null ? ', ' + l : ''}</dd>`).join('')}</dl>`;
+  const text = `<h2>${c.name}</h2><h3>${c.say}</h3>`;
+  const rest = (c.number != null ? `<div class="number">${c.number} <small>${c.unit}</small></div>` : '') +
+    `<p>${c.change}</p><p class="idea">Idea: ${c.idea}</p>
+    <div class="more"><details><summary>What is this?</summary><p>${c.what}</p></details><details><summary>More details</summary>${raw}</details></div>`;
+  if (id !== 'practice') return `<article class="card" id="c-${id}">${text}${draw[id](p, c)}${rest}</article>`;
+  const week = p.days.map((n, i) => `<div class="${n ? 'on' : ''} ${i > TODAY ? 'later' : ''} ${i === TODAY ? 'today' : ''}">${n || ''}<i></i>${DAYS[i]}</div>`).join('');
+  return `<article class="card" id="c-practice"><div>${text}${rest}</div><div id="week" aria-label="Exercises on each day">${week}</div></article>`;
+}
+
+// ================= 5. SHOW ONE PATIENT ON BOTH SCREENS =================
+let name = Object.keys(PATIENTS)[0], mood = 'steady', run = null, kind = 'test';
+let lean = 0, moving = 0, push = 0;          // what the water shows: -1..1, 0..1, and the target of the lean
+function show() {
+  const p = PATIENTS[name], w = words(p);
+  $('cards').innerHTML = ['steady', 'sides', 'reach', 'control', 'practice'].map(id => card(id, p, w)).join('');
+  $('pName').textContent = name; $('who').value = name;
+  const better = { better: ['Steadier', 'than last week'], same: ['About the same', 'as last week'], more: ['More movement', 'than last week'], first: ['Your first week', 'well started'] }[trend(p)];
+  $('facts').innerHTML = `<div><b>${p.circles} circles</b><span>reached in your last game</span></div>` +
+    `<div><b>${p.now.count >= p.goal ? 'Goal reached' : `${p.now.count} of ${p.goal}`}</b><span>${p.now.count >= p.goal ? `${p.now.count} exercises this week` : 'exercises, my goal this week'}</span></div><div><b>${better[0]}</b><span>${better[1]}</span></div>`;
+}
+// Text that changes while the patient stands. Only written when it is really new
+const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+let sayT = 0;
+function texts(now) {
+  const p = PATIENTS[name], s = score(p.now.speed);
+  if (now - sayT > 900) {                    // not faster than people can read
+    sayT = now; put('say', patientSays());
+    put('status', mood === 'off' ? 'Nobody is on the board' : run ? `${KINDS[run.kind][0]} is running, ${Math.ceil(run.left)} seconds left`
+      : moving > 0.55 ? 'On the board, moving a lot' : Math.abs(lean) >= 0.2 ? `On the board, leaning ${lean < 0 ? 'left' : 'right'}` : 'On the board, standing steady');
+  }
+  put('score', run ? Math.ceil(run.left) : s); put('scoreText', run ? 'seconds' : 'steadiness');
+  $('arc').setAttribute('stroke-dasharray', `${run ? run.left / run.all * 100 : s} 100`);
+  put('main', run ? 'Stop' : 'Start ' + KINDS[kind][0].toLowerCase()); $('what').hidden = !!run; $('main').disabled = false;
+}
+
+// ================= 6. THE MOVEMENT =================
+const start = k => { if (mood === 'off') return; run = { kind: k, left: 10, all: 10 }; sayT = 0; };      // 10 seconds in the demo, 30 in the app
+let last = 0;
+function frame(ms) {
+  const t = ms / 1000, dt = Math.min(0.1, t - last); last = t;
+  // simulated patient
+  push = { steady: 0.05 * Math.sin(t * 0.6), left: -0.5 + 0.06 * Math.sin(t), right: 0.5 + 0.06 * Math.sin(t), drift: 0.75 * Math.sin(t * 1.7) * Math.cos(t * 0.63), off: 0 }[mood];
+  lean += (push - lean) * Math.min(1, dt * 2.2);
+  moving += ((mood === 'drift' ? 1 : 0.08) - moving) * Math.min(1, dt * 1.5);
+  if (run && mood !== 'off' && (run.left -= dt) <= 0) { run = null; sayT = 0; }
+  // the water: a slow swell when steady, waves when the patient moves a lot. No waves with "reduce motion"
+  const h1 = calm.matches ? 0 : 2.5 + moving * 15, time = calm.matches ? 0 : t;
+  if (!$('patient').hidden) {
+    const w = $('patient').clientWidth, h = $('patient').clientHeight, phone = w <= 620, base = h * (phone ? 0.66 : 0.64);
+    const r = Math.min(w * 0.36, h * (phone ? 0.185 : 0.215)), x = w / 2 + lean * w * 0.16, y = surface(x, w, base, h1, time) - r * 0.62;
+    water($('far'), w, h, base - 16, h1 * 1.2, time * 0.7 + 2, 0.7); water($('near'), w, h, base, h1, time);
+    $('front').setAttribute('d', $('near').getAttribute('d'));       // the same water again, half clear, in front of the ring
+    $('ring').setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(lean * 9).toFixed(2)}) scale(${(r / 100).toFixed(3)})`);
+  }
+  if (!$('therapist').hidden) { const w = $('head').clientWidth; water($('line2'), w, 70, 34, h1 * 0.5, time * 0.7 + 2, 0.24); water($('line'), w, 70, 42, h1 * 0.4, time, 0.24); }
+  texts(ms); requestAnimationFrame(frame);
+}
+
+// ================= 7. BUTTONS =================
+const press = (box, key, value) => document.querySelectorAll(`#${box} button`).forEach(b => b.setAttribute('aria-pressed', b.dataset[key] === value));
+document.querySelectorAll('#views button').forEach(b => b.onclick = () => { const v = b.dataset.view; press('views', 'view', v); $('patient').hidden = v === 'therapist'; $('therapist').hidden = v === 'patient'; });
+document.querySelectorAll('#moods button').forEach(b => b.onclick = () => { mood = b.dataset.mood; press('moods', 'mood', mood); if (mood === 'off') run = null; });
+$('who').innerHTML = Object.keys(PATIENTS).map(n => `<option>${n}</option>`).join('');
+$('who').onchange = () => { name = $('who').value; run = null; show(); };
+$('what').innerHTML = Object.entries(KINDS).map(([k, v]) => `<option value="${k}">Exercise: ${v[0].toLowerCase()}</option>`).join('');
+$('what').onchange = () => { kind = $('what').value; };
+$('main').onclick = () => { if (run) { run = null; sayT = 0; } else start(kind); };
+$('kinds').innerHTML = Object.entries(KINDS).map(([k, v]) => `<button data-kind="${k}">${v[0]}<span>${v[1]}</span></button>`).join('');
+$('kinds').onclick = e => { const b = e.target.closest('button'); if (b) { $('pick').close(); start(b.dataset.kind); } };
+$('choose').onclick = () => $('pick').showModal();
+document.addEventListener('click', e => { if (e.target.matches('[data-close]')) e.target.closest('dialog').close(); });
+$('open').onclick = () => {
+  const p = PATIENTS[name], w = words(p);
+  $('report').innerHTML = `<h2>Session summary</h2><p style="font-size:1.2rem;margin-bottom:22px">${name}, Tuesday 22 December 2026</p><ul>` +
+    Object.values(w).map(c => `<li><b>${c.name}: ${c.say[0].toLowerCase() + c.say.slice(1)}.</b>${c.number != null ? `${c.number} ${c.unit}. ` : `Left leg ${p.now.left}%, right leg ${100 - p.now.left}%. `}${c.change}</li>`).join('') +
+    `</ul><p style="margin-bottom:20px">Compared only with the patient's own results on the same board. The steadiness score is our own scale. This is not a medical diagnosis.</p><button class="go" data-close>Close</button>`;
+  $('report').showModal();
+};
+show(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

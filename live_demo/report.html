@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Session summary</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  .tools, main { max-width: 860px; margin: 0 auto; padding: 22px; } .tools { display: flex; gap: 10px 26px; flex-wrap: wrap; align-items: center; }
+  header { background: var(--dawn); padding: 26px; margin-bottom: 26px; border-bottom: 8px solid var(--sea); } h1 { font-size: 2.4rem; line-height: 1.1; } header p { font-size: 1.2rem; }
+  h2 { font-size: 1.5rem; margin: 26px 0 10px; } section, li { break-inside: avoid; }
+  ul { list-style: none; margin: 0; padding: 0; } li { margin-bottom: 14px; font-size: 1.1rem; } li b { display: block; font-size: 1.2rem; }
+  h3 { font-size: 1.15rem; margin-top: 16px; } .raw { color: var(--soft); } .note { border-left: 5px solid var(--sea); padding: 4px 14px; white-space: pre-wrap; margin-top: 8px; }
+  .end { margin-top: 30px; border-top: 3px solid var(--ink); padding-top: 12px; }
+  @media print { .tools { display: none; } main { padding: 0; max-width: none; } body { font-size: 10.5pt; print-color-adjust: exact; -webkit-print-color-adjust: exact; } @page { margin: 14mm; } }
+</style>
+</head>
+<body>
+<div class="tools"><button class="go" onclick="print()">Print or save as PDF</button><button class="quiet" id="copy">Copy as text</button><span id="told" role="status"></span></div>
+<main id="page">Loading</main>
+<script src="/common.js"></script>
+<script src="/words.js"></script>
+<script>
+// /report?patient=ID&date=2026-12-22  = the sentences of the 5 cards until this day, and everything done on this day
+const q = new URLSearchParams(location.search), day = q.get('date');
+const END = 'Compared only with the patient\'s own results, on the same board and the same standing place. The steadiness score is our own scale from 0 to 100. The limits for "about the same" are our own choice. Made with a student prototype (IoT lab, Technion, Group 1). This is not a medical diagnosis.';
+(async function () {
+  let d;
+  try { d = await get('/api/patient?id=' + encodeURIComponent(q.get('patient')) + '&date=' + encodeURIComponent(day)); }
+  catch (e) { $('page').textContent = e.message; return; }
+  const list = d.sessions.filter(s => s.time.startsWith(day)), g = d.patient.goal;
+  const goal = g ? `Goal: ${g.target} ${({ sessions: 'exercises each week', steadiness: 'points steadiness score', circles: 'circles in one game' })[g.kind]}${g.note ? '. ' + g.note : ''}` : 'No goal yet';
+  // the same sentences as on the therapist screen
+  const lines = Object.values(Words.cards(d)).map(c => [`${c.name}: ${c.say[0].toLowerCase() + c.say.slice(1)}.`,
+    (c.number != null ? `${c.number} ${c.unit}. ` : c.left != null ? `Left leg ${c.left}%, right leg ${100 - c.left}%. ` : '') + c.change]);
+  const raw = s => METRICS[s.kind].filter(([k]) => s.metrics[k] != null).map(([k, name, unit]) => `${name}: ${s.metrics[k]}${unit}`).join(', ');
+  const level = s => s.difficulty ? 'Difficulty: ' + difficultyText(s.kind, s.difficulty) : '';
+  document.title = `Session summary ${day}`;
+  $('page').replaceChildren(
+    el('header', {}, el('h1', { textContent: d.patient.name, dir: 'auto' }), el('p', { textContent: 'Session summary, ' + dayText(day) }), el('p', { textContent: goal, dir: 'auto' })),
+    el('section', {}, el('h2', { textContent: 'This week' }), el('ul', {}, ...lines.map(([a, b]) => el('li', {}, el('b', { textContent: a }), b)))),
+    el('h2', { textContent: 'Exercises on this day' }),
+    ...list.map(s => el('section', {}, el('h3', { textContent: `${KINDS[s.kind]}, ${s.time.slice(11)}` }), el('p', { textContent: Words.result(s) }),
+      el('p', { className: 'raw', textContent: raw(s) }), level(s) ? el('p', { className: 'raw', textContent: level(s) }) : '',
+      s.note ? el('p', { className: 'note', dir: 'auto', textContent: 'Therapist note: ' + s.note }) : '')),
+    list.length ? '' : el('p', { textContent: 'No exercises on this day.' }),
+    el('p', { className: 'end', textContent: END }));
+
+  $('copy').onclick = async () => {
+    const text = ['Balance Board session summary', `${d.patient.name}, ${dayText(day)}`, goal, '', 'This week', ...lines.map(l => l.join(' ')), '',
+      ...list.flatMap(s => [`${KINDS[s.kind]}, ${s.time.slice(11)}`, '  ' + raw(s), ...(level(s) ? ['  ' + level(s)] : []), ...(s.note ? ['  Therapist note: ' + s.note] : []), '']), END].join('\n');
+    try { await navigator.clipboard.writeText(text); $('told').textContent = 'Copied'; } catch { $('told').textContent = 'The browser did not allow copying.'; }
+  };
+})();
+</script>
+</body>
+</html>

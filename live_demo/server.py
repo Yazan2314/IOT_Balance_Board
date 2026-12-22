@@ -2,16 +2,19 @@
 Reads the ESP32 on COM3 and shows the board at http://localhost:8765
 
 Run:   python server.py          (real board on COM3)
-       python server.py --fake   (no board: simulated person, for testing the page)
+       python server.py --fake   (no board: simulated person. Nothing is saved, nothing goes to the cloud)
+       --port 8770               (another port than 8765)
+
+Screens: /therapist and /patient (open them in two windows), /report, /cloud-history
 """
 import json, math, random, re, sys, threading, time
 from collections import deque
+from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import parse_qs, unquote, urlparse
 import serial
-import firebase_admin
-from firebase_admin import credentials, firestore
+import store as clinic
 
 PORT_NAME = "COM4"    # fallback only: find_port() picks the ESP32's USB chip (CP210x) by itself
 
@@ -24,6 +27,9 @@ def find_port():
             return p.device
     return PORT_NAME
 HERE = Path(__file__).parent
+FAKE = "--fake" in sys.argv
+PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 8765
+
 # ---------- Firebase connection ----------
 FIREBASE_KEY = (
     Path.home()
@@ -33,18 +39,48 @@ FIREBASE_KEY = (
 
 firebase_db = None
 
-try:
-    firebase_cred = credentials.Certificate(str(FIREBASE_KEY))
-    firebase_app = firebase_admin.initialize_app(firebase_cred)
-    firebase_db = firestore.client(firebase_app)
-    print(f"[Firebase] Connected to project: {firebase_app.project_id}")
-except Exception as e:
-    print(f"[Firebase] Initialization failed; cloud uploads disabled: {e}")
+if not FAKE:                     # simulated results must never go to the real database
+    try:
+        import firebase_admin
+        from firebase_admin import credentials, firestore
+        firebase_cred = credentials.Certificate(str(FIREBASE_KEY))
+        firebase_app = firebase_admin.initialize_app(firebase_cred)
+        firebase_db = firestore.client(firebase_app)
+        print(f"[Firebase] Connected to project: {firebase_app.project_id}")
+    except Exception as e:
+        print(f"[Firebase] Not connected, results are saved only on this PC: {e}")
+
+# ---------- patients and results ----------
+# clinic.json = health data: stays on this PC (in .gitignore). store.py copies it to Firebase.
+db = clinic.Store(None if FAKE else HERE / "clinic.json",
+                  clinic.FirebaseCloud(firebase_db) if firebase_db else None)
+
+
+if FAKE:                         # example patients, only in memory, so "last week" can be shown without a board
+    import fake_data
+    fake_data.fill(db)
+
+
+def cloud_sync():
+    """Bring the results of the other PCs once, then try every 20 s to send what is still waiting."""
+    db.sync(pull=True)
+    while True:
+        time.sleep(20)
+        if db.data["dirty"]:
+            db.sync()
+
+
+def cloud_send():
+    threading.Thread(target=db.sync, daemon=True).start()
+
+
+# ---------- the two screens ----------
+# The therapist screen gives a command, the patient screen asks for it ~2x per second and does it.
+screen = {"seen": 0.0, "live": {}, "command": {"id": int(time.time()), "page": "home", "action": "stop"}}
 
 CAL = HERE / "cal.json"          # only stores the board size now
 NAMES = ["FL", "FR", "BL", "BR"]
 SWAY_WINDOW = 10.0    # seconds of CoP used for sway numbers
-FAKE = "--fake" in sys.argv
 
 # ---------- settings: distance between cell centres (mm) ----------
 cfg = {"width_mm": 400.0, "length_mm": 300.0}   # width = left-right, length = front-back
@@ -173,9 +209,8 @@ def sway_numbers(h):
 READY_S = 3           # time to stand still before recording starts
 TEST_S = 30           # recording time
 MAX_GAP_S = 1.5       # no data for longer than this = test is not valid
-RESULTS = HERE / "results.json"      # health data: stays on this PC (in .gitignore)
-results = json.loads(RESULTS.read_text()) if RESULTS.exists() else []
-test = {"state": "idle", "reason": "", "t0": 0.0, "last": 0.0, "rows": []}   # idle/ready/running/done/stopped
+FEET_MM = 170         # distance between the feet (see /stand)
+test = {"state": "idle", "reason": "", "t0": 0.0, "last": 0.0, "rows": [], "patient": ""}   # idle/ready/running/done/stopped
 
 
 def test_start():
@@ -187,7 +222,8 @@ def test_start():
         if test["state"] in ("ready", "running"):
             return "A test is already running."
         now = time.time()
-        test.update(state="ready", reason="", t0=now, last=now, rows=[])
+        test.update(state="ready", reason="", t0=now, last=now, rows=[],
+                    patient=(db.active() or {"id": ""})["id"])      # the result belongs to this patient
     return ""
 
 
@@ -215,51 +251,27 @@ def test_sample(now, r):
         return
     test_finish()
 
-def upload_result_to_firebase(result):
-    if firebase_db is None:
-        return
 
-    try:
-        cloud_result = dict(result)
-
-        # Firestore Standard does not support nested arrays.
-        # Convert [[x, y], ...] into [{"x": x, "y": y}, ...].
-        cloud_result["trail"] = [
-            {"x": point[0], "y": point[1]}
-            for point in result.get("trail", [])
-        ]
-
-        doc_ref = firebase_db.collection("test_results").document()
-        doc_ref.set(cloud_result)
-
-        print(f"[Firebase] Uploaded test result: {doc_ref.id}")
-
-    except Exception as e:
-        print(f"[Firebase] Upload failed: {e}")
 def test_finish():
     rows = test["rows"]
     s = sway_numbers([row[:3] for row in rows])
     if s is None:
         return test_stop("Not enough measurements.")
     n = len(rows)
-    results.append({
-        "time": time.strftime("%Y-%m-%d %H:%M"),
-        "left_pct": round(sum(r[3] for r in rows) / n, 1),
+    left_pct = sum(r[3] for r in rows) / n
+    # weight on the left leg: the cells are far apart, but the feet only FEET_MM
+    left_leg = max(0, min(100, 50 + (left_pct - 50) * cfg["width_mm"] / FEET_MM))
+    db.add_session(test["patient"], "test", {
+        "steadiness": clinic.steadiness(s["speed_mm_s"]),
+        "left_leg": round(left_leg, 1),
+        "left_pct": round(left_pct, 1),
         "front_pct": round(sum(r[4] for r in rows) / n, 1),
         "speed_mm_s": round(s["speed_mm_s"], 1),
         "area_mm2": round(s["area_mm2"]),
         "path_mm": round(s["path_mm"]),
-        "rate_hz": round((n - 1) / s["seconds"], 1),     # real measurements per second
-        "trail": s["trail"]})
-    RESULTS.write_text(json.dumps(results))
-
-    # Upload in the background so the test interface is not blocked.
-    threading.Thread(
-        target=upload_result_to_firebase,
-        args=(results[-1].copy(),),
-        daemon=True
-    ).start()
-
+        "rate_hz": round((n - 1) / s["seconds"], 1)},    # real measurements per second
+        trail=s["trail"])
+    cloud_send()                 # in the background, so the test page does not wait
     test.update(state="done", rows=[])
 
 
@@ -271,9 +283,12 @@ def test_status():
         t = now - test["t0"] - READY_S
         left = -t if test["state"] == "ready" else TEST_S - t
         # the drawing is only needed for the newest result
-        old = [{k: v for k, v in r.items() if k != "trail"} for r in results]
+        who = db.active()
+        mine = [r for r in db.sessions(who["id"] if who else "") if r["kind"] == "test"]
+        old = [{"time": r["time"], **r["metrics"]} for r in mine]
         return {"state": test["state"], "reason": test["reason"], "left": max(0, left),
-                "results": old, "trail": results[-1]["trail"] if results else [],
+                "results": old, "trail": mine[-1]["trail"] if mine else [],
+                "patient": who["name"] if who else "",
                 "on_board": compute()["on_board"], "cfg": cfg,
                 "cells_ok": all(c["status"] == "ok" for c in cells), "fake": FAKE,
                 "age": now - link["t"]}
@@ -331,10 +346,51 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body if isinstance(body, bytes) else json.dumps(body).encode())
 
+    def send_app(self, path):
+        """One built file of the new web app. /app/patient -> web/out/patient.html"""
+        file = (APP / (path or "index.html")).resolve()
+        if not file.suffix:
+            file = file.with_suffix(".html")
+        if not file.is_file() or APP not in file.parents:          # never a file outside of web/out
+            return self.send_error(404, "Not found. Was the app built? See README")
+        self.send(file.read_bytes(), APP_TYPES.get(file.suffix, "application/octet-stream"))
+
+    def do_POST(self):
+        # Only our own pages can send JSON, so another website cannot change the results.
+        size = int(self.headers.get("Content-Length") or 0)
+        if self.headers.get("Content-Type") != "application/json" or size > 100000:
+            return self.send_error(400)
+        try:
+            self.send({"error": "", **do_api(self.path, json.loads(self.rfile.read(size)))})
+        except ValueError as e:                       # also: broken JSON
+            self.send({"error": str(e)})
+        except (KeyError, TypeError):
+            self.send({"error": "Something is missing in the request."})
+
     def do_GET(self):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
-        if u.path == "/api/cloud-history":
+        if u.path in PAGES:
+            self.send((HERE / PAGES[u.path]).read_bytes(), "text/html; charset=utf-8")
+        elif u.path == "/app" or u.path.startswith("/app/"):       # the new web app (folder web, after `npm run build`)
+            self.send_app(unquote(u.path[5:]))
+        elif u.path in ("/cues.js", "/common.js", "/words.js"):
+            self.send((HERE / u.path[1:]).read_bytes(), "text/javascript; charset=utf-8")
+        elif u.path == "/style.css":
+            self.send((HERE / "style.css").read_bytes(), "text/css; charset=utf-8")
+        elif u.path == "/api/state":                  # what the therapist screen shows all the time
+            who = db.active()
+            self.send({"patients": [{"id": p["id"], "name": p["name"]} for p in db.patients()],
+                       "active": who["id"] if who else "", "choices": clinic.CHOICES, "goals": clinic.GOALS,
+                       "live": screen["live"], "screen_open": time.time() - screen["seen"] < 4, "fake": FAKE,
+                       "cloud": "off" if not db.cloud else db.cloud_error or
+                                ("waiting" if db.data["dirty"] else "saved")})
+        elif u.path == "/api/patient":                # ?id=  one patient. &date=2026-12-22: until this day (report)
+            try:
+                self.send(db.summary(q.get("id", ""), date.fromisoformat(q["date"]) if "date" in q else None))
+            except ValueError as e:
+                self.send({"error": str(e)})
+        elif u.path == "/api/cloud-history":
             if firebase_db is None:
                 self.send({"error": "Firebase is not connected."})
                 return
@@ -383,6 +439,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send((HERE / "cloud_history.html").read_bytes(), "text/html; charset=utf-8")
         elif u.path == "/test/start":
             self.send({"error": test_start()})
+        elif u.path == "/test/stop":
+            with lock:
+                if test["state"] in ("ready", "running"):
+                    test_stop("Stopped.")
+            self.send({"error": ""})
         elif u.path == "/test/status":
             self.send(test_status())
         elif u.path == "/game":
@@ -397,6 +458,48 @@ class Handler(BaseHTTPRequestHandler):
             self.send((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
 
 
+APP = (HERE.parent / "web" / "out").resolve()
+APP_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+             ".txt": "text/plain; charset=utf-8", ".json": "application/json", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".ico": "image/x-icon"}
+PAGES = {"/therapist": "therapist.html", "/patient": "patient.html", "/voice": "voice.html", "/report": "report.html"}
+
+
+def do_api(path, d):
+    """All changes come here (POST). Wrong input raises ValueError, and the page shows its text."""
+    if path == "/api/patient-screen":                 # the patient screen: "I am open, this is my state"
+        screen["seen"], screen["live"] = time.time(), d.get("live") or {}
+        who = db.active()
+        return {"command": screen["command"], "active": who["id"] if who else ""}
+    if path == "/api/command":
+        if d["page"] not in ("home", "test", "game", "voice") or d["action"] not in ("start", "stop"):
+            raise ValueError("Unknown command.")
+        screen["command"] = {"id": screen["command"]["id"] + 1, "page": d["page"], "action": d["action"]}
+        return {}
+    if path == "/api/patient/add":
+        out = {"id": db.add_patient(d["name"])["id"]}
+    elif path == "/api/patient/select":
+        db.select(d["id"])
+        return {}
+    elif path == "/api/patient/difficulty":
+        out = db.set_difficulty(d["id"], d["game"], d["values"])
+    elif path == "/api/patient/goal":
+        out = db.set_goal(d["id"], d["kind"], d.get("target", 0), d.get("note", ""))
+    elif path == "/api/session/add":                  # result of a game or of the voice exercise
+        if d["kind"] == "test":
+            raise ValueError("The test is saved by the server.")
+        out = {"id": db.add_session(d["patient"], d["kind"], d["metrics"], d["difficulty"])["id"]}
+    elif path == "/api/session/note":
+        out = db.set_note(d["id"], d["note"])
+    else:
+        raise ValueError("Unknown address.")
+    cloud_send()
+    return out or {}
+
+
 threading.Thread(target=fake_reader if FAKE else reader, daemon=True).start()
-print("Open http://localhost:8765" + ("   (FAKE data)" if FAKE else ""))
-ThreadingHTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
+if db.cloud:
+    threading.Thread(target=cloud_sync, daemon=True).start()
+print(f"Therapist: http://localhost:{PORT}/app/therapist   Patient: http://localhost:{PORT}/app/patient")
+print(f"Old pages: http://localhost:{PORT}/therapist and /patient")
+print(f"Live numbers: http://localhost:{PORT}" + ("   (FAKE data)" if FAKE else ""))
+ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

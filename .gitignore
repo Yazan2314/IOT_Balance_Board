@@ -16,6 +16,8 @@ firebase-service-account.json
 
 # Balance test results - private health data
 live_demo/results.json
+live_demo/clinic.json
+live_demo/clinic.tmp
 
 # Board Wi-Fi password
 wifi_password.txt

@@ -1,0 +1,38 @@
+# User stories (updated 2026-12-22)
+
+User types: **Patient** (stands on the board) and **Physiotherapist** (chooses the patient, the difficulty and the goal).
+
+| # | Story | As a... | I want... | So that... | Where it is |
+|---|---|---|---|---|---|
+| 1 | Weekly Progress Tracking | Patient | to see my results over the weeks, this week compared with last week | I know if I am getting better and stay motivated | `/app/patient`, first line under the big sentence. `/app/therapist`, the five results |
+| 2 | Weight-Shift Balance Game | Patient | to play balance games by shifting my weight on the board | practice is fun and I keep doing my exercises | `/app/patient`, "Circles game" |
+| 3 | Adjustable Game Difficulty | Physiotherapist | to set the difficulty of each game (target size, speed and time) for each patient | the exercise matches the patient's current ability | `/app/therapist`, "Plan" |
+| 4 | Separate Patient and Therapist Screens | Physiotherapist | my own screen next to the patient's game screen | I can follow and control the session without interrupting the patient | `/app/therapist` and `/app/patient` in two windows |
+| 5 | Shared Goal Setting | Patient | a goal that I set together with my therapist | I know what I am working towards | Set in `/app/therapist`, "Plan". Shown in `/app/patient` |
+| 6 | Therapist Notes on Tests | Physiotherapist | to add notes to each test | I remember what I saw and can plan the next session | `/app/therapist`, "Exercises and notes" |
+| 7 | Shareable Session Summary Report | Physiotherapist | to generate a clean, shareable session summary (metrics, selected difficulty and notes) for a patient's chart or referring doctor | balance-board results can be used outside the app | `/app/therapist`, "Open the summary" (print, PDF or text) |
+| 8 | 30-Second Standing Balance Test | Patient | a short test where I stand still for 30 seconds and get a steadiness score | my balance is measured the same way every time, not only through games | `/app/patient`, "Standing test" |
+| 9 | Patient Profile Management | Physiotherapist | to add and select patients, each with their own history | every patient's results stay separate | `/app/therapist`, the name at the top is the list |
+| 10 | Screen-Free / Voice-Guided Balance | Patient | to receive short spoken directional cues only when I drift out of the target zone | I can practice keeping my head up and balancing without watching a screen, closer to daily life | `/app/patient`, "Voice balance" |
+
+## How it works
+- The app is in `web/` (Next.js, only built files). The old pages `/patient` and `/therapist` still work.
+- `server.py` reads the board and serves the pages. `store.py` keeps the patients and results.
+- Everything is saved first in `live_demo/clinic.json` (health data, never in git). With Firebase, every change is also
+  copied to the cloud: `patients`, `test_results` (the collection of the Cloud history page) and `exercise_results`.
+  Without internet nothing is lost: it is sent later.
+- The therapist screen sends a command to the server. The patient screen asks the server about 2 times per second and does it.
+
+## Our own numbers (not medical)
+- **Steadiness score** = 100 - 2 x (sway speed - 5 mm/s), between 0 and 100. We chose this scale. Compare a patient only
+  with the same patient on the same board.
+- **Week** = Sunday to Saturday. Games are compared only with games of the same difficulty.
+- **Voice cue**: the middle is the average of the first 3 seconds. The voice speaks after 0.7 s outside the zone, and at most
+  every 3 s. It says where to go back to ("Lean left").
+
+## Status
+- Tested with the simulated person (`--fake`): all 10 stories, in the new app and in the old pages.
+- **Not tested yet:** with the real board, and the copy of the new data to the real Firebase.
+- Both screens run on the same PC (two windows or two monitors). A therapist screen on another phone needs a login first,
+  because it shows health data.
+- The pages inside the ESP32 (`pages.h`) are still the old ones.

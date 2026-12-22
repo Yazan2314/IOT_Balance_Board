@@ -40,6 +40,7 @@
   <div id="result" hidden>
     <h2>Last result <span class="muted" id="when"></span></h2>
     <div class="cards">
+      <div class="card" id="scoreCard" hidden>Steadiness score<b id="score"></b><span class="muted" id="dScore"></span></div>
       <div class="card">Left / right leg<b id="lr"></b><span class="muted">weight on each leg, feet 17 cm apart</span></div>
       <div class="card">Front / back<b id="fb"></b><span class="muted">front / back half of the board</span></div>
       <div class="card">Sway speed<b id="speed"></b><span class="muted" id="dSpeed"></span></div>
@@ -47,7 +48,8 @@
     </div>
     <canvas id="plot" width="1280" height="460" aria-label="How the weight centre moved during the last test"></canvas>
     <div class="muted">The line shows how your weight centre moved on the board. Less movement = steadier.
-      Measured <span id="rate"></span> times per second. For training only, not a medical diagnosis.</div>
+      Measured <span id="rate"></span> times per second. The steadiness score (0 to 100) is our own scale, made from the
+      sway speed. Compare it only with your own tests. For training only, not a medical diagnosis.</div>
 
     <h2>All tests</h2>
     <div class="scroll"><table>
@@ -65,16 +67,22 @@ const split = p => `${p.toFixed(0)} / ${(100 - p).toFixed(0)}`;
 // so the left/right % of the cells looks smaller than the real difference between the legs.
 const FEET_MM = 170;
 const leftLeg = (cellPct, cellsMm) => cellPct == null ? null : Math.max(0, Math.min(100, 50 + (cellPct - 50) * cellsMm / FEET_MM));
-let startError = '', shown = null, have = -1;
+let startError = '', shown = null, have = -1, last = {};
 
-$('start').onclick = async () => {
+$('start').onclick = startTest;
+async function startTest() {
   // the board has no clock, so the phone sends the date and time
   const now = new Date(), two = v => String(v).padStart(2, '0');
   const time = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}:${two(now.getMinutes())}`;
   try { startError = (await (await fetch('/test/start?time=' + encodeURIComponent(time))).json()).error; }
   catch { startError = 'The server is not running.'; }
   poll();
-};
+}
+// used by the patient screen (/patient), which shows this page inside it
+if (parent !== window) document.querySelectorAll('a').forEach(a => a.target = '_blank');     // keep the session open
+window.startExercise = startTest;
+window.stopExercise = () => fetch('/test/stop');
+window.liveState = () => ({ phase: last.state, error: startError, reason: last.reason, left: last.left || 0 });
 
 // what to write in the big box for each state
 function showState(d) {
@@ -105,7 +113,7 @@ function change(now, before, unit) {
 function showResults(d) {
   if (!d.results) return;               // the board sends the list only when it is new
   const n = d.results.length;
-  const key = n + (n ? d.results[n - 1].time + d.results[n - 1].path_mm : '');
+  const key = (d.patient || '') + n + (n ? d.results[n - 1].time + d.results[n - 1].path_mm : '');
   if (key === shown) return;            // nothing new
   shown = key; have = n; $('result').hidden = n === 0;
   if (!n) return;
@@ -113,6 +121,8 @@ function showResults(d) {
   $('when').textContent = r.time;
   $('lr').textContent = split(leftLeg(r.left_pct, d.cfg.width_mm)) + ' %'; $('fb').textContent = split(r.front_pct) + ' %';
   $('speed').textContent = r.speed_mm_s + ' mm/s'; $('area').textContent = r.area_mm2 + ' mm²';
+  $('scoreCard').hidden = r.steadiness == null;       // results from the ESP32 alone have no score
+  $('score').textContent = r.steadiness + ' / 100'; $('dScore').textContent = change(r.steadiness, old.steadiness, 'points');
   $('dSpeed').textContent = change(r.speed_mm_s, old.speed_mm_s, 'mm/s');
   $('dArea').textContent = change(r.area_mm2, old.area_mm2, 'mm²');
   $('rate').textContent = r.rate_hz;
@@ -139,7 +149,7 @@ function drawTrail(trail, cfg) {
 }
 
 async function poll() {
-  try { const d = await (await fetch('/test/status?have=' + have)).json(); showState(d); showResults(d); }
+  try { const d = last = await (await fetch('/test/status?have=' + have)).json(); showState(d); showResults(d); }
   catch { $('msg').textContent = 'The server is not running.'; $('start').disabled = true; }
 }
 (async function loop() { await poll(); setTimeout(loop, 200); })();   // next question only after the answer

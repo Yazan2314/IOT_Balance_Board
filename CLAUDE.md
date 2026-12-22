@@ -1,9 +1,48 @@
 # Physio-Board (IoT lab 236332/236333, Group 1) — notes for Claude
 
-Read this first. It is the current state of the project (updated 2026-12-08).
+Read this first. It is the current state of the project (updated 2026-12-22).
 Team: Yaman Dahly, Yazan Magamsih, Noar Sgier. Technion students, basic English:
 give short, simple answers, explain every code change before making it, keep code
 minimal and commented so every team member can explain it at the demo.
+
+## START HERE: state on 2026-12-22 (branch `feature/firebase-integration`)
+**This part is newer than everything below. Where they differ, trust this part.**
+
+What we have:
+- **New web app in `web/`** (Next.js static export, React, TypeScript, Tailwind 4, shadcn/ui, Framer Motion, Lucide). All 10 user
+  stories are in it: `Documentation/USER_STORIES.md`. How to install, build and start: `README.md`, "Start the app".
+- Flow: 4 load cells -> ESP32 (`ESP32/cell_test`) -> USB -> `live_demo/server.py` -> web app, and a copy in Firebase (Firestore).
+  The Python server is the ONLY backend. It serves the built files `web/out` under `/app/`. No Next.js server, no Firebase key in `web/`.
+- Addresses: `/app/therapist`, `/app/patient`, `/app/summary?patient=ID&date=2026-12-22`. Old pages `/therapist`, `/patient`, `/game`,
+  `/test`, `/voice`, `/report` still work. Do not delete them until Yazan says so.
+- Results: `live_demo/clinic.json` (health data, NEVER commit). `store.py` = patients, results, goals, weeks, cloud copy.
+- The Firebase key is not in git. `server.py` says where it looks for it.
+
+Where things are in `web/src`:
+- `lib/api.ts` all server answers with types. `lib/results.ts` the sentences and limits of the 5 therapist results.
+  `lib/patient-words.ts` the patient's sentences. `lib/levels.ts` difficulty choices (same values as CHOICES in `store.py`).
+- `lib/exercises/` circles, voice, standing: only logic, no screen code. `lib/session.ts` one exercise from "step on" to "saved".
+- `hooks/` live board (`use-board`), chosen patient (`use-patient`), session and therapist commands (`use-session`).
+- `components/patient`, `components/therapist`, `components/summary`, `components/shared`. `lib/preview.ts` = the "Simulated data" box, only with `--fake`.
+- Next.js here is a new version: read `web/AGENTS.md` before changing the setup.
+
+Rules of the app (decided by Yazan, keep them):
+- Patient screen: one message, big text, no mm, mm/s, Hz or tables. Therapist: sentence first, then number, change, idea, "What is this?", "More details".
+- Compare a patient only with their own results. Sway speed needs about 40 % change to be clear, else "about the same".
+- Never write healthy, sick, abnormal or fall risk. The app gives ideas, the therapist decides. The steadiness score is our own scale.
+- Look: a bubble level. Lime surfaces, one dark green main colour, font Lexend, red only for problems. Colours are in `globals.css`.
+- In the standing test and voice balance the bubble does NOT show the patient's movement: seeing it would change the result.
+- A step off pauses the circles game and voice balance. The standing test starts again (the server stops it).
+
+Tested only with `--fake`: unit tests, and every button in a browser at phone, tablet and laptop size.
+**NOT tested yet:** the real board with the new app (limits "leaning" and "moving a lot" in `use-board.ts` are guesses), the copy of the new
+data to the real Firebase, real voice sound, a real phone (the server opens only on the same PC).
+Next: 1. fix the cells (BR = D25 showed FULL SCALE, FR = D27 had a loose contact), 2. test with the real board and a person,
+3. check the Firebase copy, 4. decide what to do with Nawar's practice pages: they are on `main` (PR #2), not in this branch.
+
+---
+Older notes from here. The hardware, pins, formulas and rules are still right. The parts about Flutter, RTDB, "no Firebase" and
+"no therapist dashboards" are old plans.
 
 ## What the project is
 A rehab balance board. A patient stands on a wooden board with 4 load cells under it.
@@ -12,7 +51,7 @@ MAIN PURPOSE: SMART HEALTH (team decision) — measure how the patient stands an
 after injury/stroke. The games are only an extra for motivation. Not a medical diagnosis.
 Health numbers: left/right %, front/back %, CoP, sway (path, speed, area), progress over time.
 
-Flow NOW (Yazan's decision 2026-12-15, no Firebase): board (4 cells) -> ESP32 -> its OWN Wi-Fi network
+OLD flow (2026-12-15, no Firebase; the flow of today is in START HERE): board (4 cells) -> ESP32 -> its OWN Wi-Fi network
 "Physio-Board" -> web page on the phone (http://192.168.4.1). Old plan was ESP32 -> Firebase RTDB ->
 Flutter app; the team still has to agree / ask the lecturer if cloud + Flutter are required (story 4
 needs a cloud). The working-on-paper Firebase firmware is in git commit 7043668.
@@ -21,7 +60,7 @@ needs a cloud). The working-on-paper Firebase firmware is in git commit 7043668.
 - POC: 2026-12-22. Clean, reliable MVP only.
 - Final submission: late January 2027 (Jan 25-28).
 
-## Strict tech stack (no scope creep)
+## OLD tech stack plan (the stack of today is in START HERE)
 - Firmware: Arduino C++ on ESP32 (HX711 reading, later Firebase_ESP_Client).
 - Cloud: Firebase RTDB (live data + commands like Tare/Start). Firestore only for history.
 - App: Flutter (Dart) with Provider + StreamBuilder.
@@ -31,7 +70,7 @@ needs a cloud). The working-on-paper Firebase firmware is in git commit 7043668.
 - Lecturer: read the 4 HX711 efficiently (shared SCK), no blocking averages like
   get_units(20); keep filtering light and tunable.
 
-## User stories (official, from the team's doc)
+## User stories OLD (from the team's first doc, replaced)
 POC (Dec 22): 1 game control by shifting weight, 2 tare/zero, 8 pause + alert when the
 patient steps off, 10 debug screen with raw numbers of all 4 cells.
 Phase 2 (Jan): 3 save data on ESP32 if Wi-Fi drops, 4 sync when Wi-Fi returns,
@@ -125,7 +164,7 @@ x = (W/2) * ((FR+BR) - (FL+BL)) / total, y = (L/2) * ((FL+FR) - (BL+BR)) / total
 - Flutter 3.50.1 in C:\src\flutter, Android Studio, Firebase CLI, FlutterFire CLI installed.
   Android SDK still needs the Android Studio first-start setup (licenses).
 
-## Status and next steps
+## OLD status and next steps
 Done: all 4 cells wired and reading; corners mapped; live PC page works without calibration.
 Next (POC):
 1. Firmware: filter (light, tunable), compute total / L-R % / F-B % / CoP on the ESP32.

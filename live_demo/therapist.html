@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Therapist screen</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  :root { --side: max(22px, 4vw); }        /* the same free space left and right everywhere */
+  #head { background: var(--dawn); position: relative; padding: 26px var(--side) 84px; }
+  #head svg { position: absolute; left: 0; bottom: -1px; width: 100%; height: 70px; }
+  #head .row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 18px 40px; position: relative; z-index: 1; }
+  #who { font-size: clamp(2.2rem, 5.5vw, 4rem); font-weight: 600; line-height: 1.1; border: 0; background: none; padding: 0; min-height: 48px; margin-left: -4px; max-width: 100%; cursor: pointer; field-sizing: content; }
+  #who option { font-size: 1.1rem; }
+  #status { font-size: 1.45rem; margin-top: 6px; min-height: 1.4em; }
+  #start { min-width: 270px; display: grid; justify-items: start; }
+  #what { min-height: 44px; field-sizing: content; border: 0; background: none; font-size: 1.05rem; padding: 10px 0; text-decoration: underline; text-underline-offset: 5px; }
+  .error { font-weight: 600; } .error:not(:empty) { background: var(--ink); color: #fff; padding: 14px var(--side); font-size: 1.15rem; }
+
+  #cards { display: grid; grid-template-columns: repeat(12, 1fr); gap: 44px 0; padding: 40px 0 0; }
+  .card { padding: 8px var(--side); min-width: 0; container-type: inline-size; }
+  .card h2 { font-size: 1.1rem; font-weight: 400; color: var(--soft); }
+  .card h3 { font-size: clamp(1.6rem, 3vw, 2.3rem); font-weight: 600; line-height: 1.15; text-wrap: balance; margin: 2px 0 14px; }
+  .number { font-size: 3.6rem; font-weight: 600; line-height: 1; color: var(--sea); } .number small { font-size: 1.15rem; font-weight: 400; color: var(--soft); }
+  .card p { font-size: 1.15rem; max-width: 34em; margin-top: 8px; }
+  .card .idea { border-left: 5px solid var(--sea); padding-left: 14px; margin-top: 16px; }
+  .card svg { display: block; width: 100%; max-width: 760px; height: auto; margin: 6px 0 14px; } .card svg text { font-family: inherit; fill: var(--ink); }
+  .card .legend { margin: 0 0 14px; font-size: 1rem; }
+  .s { font-size: 15px; } .m { font-size: 19px; }
+  @container (max-width: 480px) { .s { font-size: 22px; } .m { font-size: 25px; } }
+  .more { display: flex; flex-wrap: wrap; gap: 0 26px; margin-top: 10px; }
+  .more details[open] { flex-basis: 100%; }
+  summary { cursor: pointer; list-style: none; } summary::-webkit-details-marker { display: none; }
+  .more summary { padding: 10px 0; font-size: 1.05rem; text-decoration: underline; text-underline-offset: 5px; width: fit-content; }
+  .more details p { margin: 0 0 8px; font-size: 1.05rem; }
+  table { border-collapse: collapse; font-variant-numeric: tabular-nums; } td, th { text-align: left; font-weight: 400; padding: 3px 24px 3px 0; } th, td:first-child { color: var(--soft); }
+  /* every card has its own place and its own ground */
+  #c-steady { grid-column: span 5; } #c-sides { grid-column: span 7; background: var(--dawn); padding-block: 34px; }
+  #c-reach { grid-column: span 7; background: var(--pale); padding-block: 34px; } #c-control { grid-column: span 5; padding-block: 34px; }
+  #c-practice { grid-column: span 12; background: var(--sea); color: #fff; padding-block: 38px; }
+  #c-practice > div { display: grid; grid-template-columns: 5fr 7fr; gap: 30px 60px; }
+  #c-practice :is(h2, .number, small, th, td) { color: #fff; } #c-practice .idea { border-color: #fff; } #c-practice :focus-visible { outline-color: #fff; }
+  #week { display: grid; grid-template-columns: repeat(7, 1fr); align-items: end; text-align: center; gap: 6px; font-size: 1.05rem; align-self: center; }
+  #week i { display: block; width: min(100%, 54px); aspect-ratio: 1; margin: 6px auto; border-radius: 50%; border: 3px solid #fff; } #week .on i { background: #fff; } #week .later i { border-style: dashed; } #week .today { font-weight: 700; text-decoration: underline; text-underline-offset: 5px; }
+
+  #plan { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 5vw; padding: 44px var(--side) 10px; } .title { grid-column: 1 / -1; font-size: 1.8rem; margin-bottom: 8px; }
+  .fold { border-top: 3px solid var(--ink); min-width: 0; } .fold > summary { position: relative; font-size: 1.3rem; font-weight: 600; padding: 14px 34px 14px 0; } .fold > summary:hover { color: var(--sea); }
+  .fold > summary::after { content: '+'; position: absolute; right: 0; top: 14px; font-size: 1.8rem; line-height: 1; } .fold[open] > summary::after { content: '\2212'; }
+  .fold > summary span { display: block; font-size: 1.05rem; font-weight: 400; color: var(--soft); overflow-wrap: anywhere; }
+  .fold h4 { margin: 6px 0; font-size: 1.1rem; }
+  label { display: block; margin-bottom: 12px; } .fold :is(select, input), .result textarea, dialog input { display: block; width: 100%; font-size: 1.1rem; padding: 10px; border: 2px solid var(--ink); border-radius: 4px; background: #fff; }
+  .small { font-size: 1.05rem; padding: .6em 1.2em; }
+  #resultsPart { padding: 44px var(--side) 20px; } .day { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 20px; margin-top: 26px; } .day h3 { font-size: 1.4rem; font-weight: 600; }
+  .result { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 5vw; padding: 14px 0; } .result b { font-size: 1.15rem; } .result textarea { min-height: 84px; }
+  #foot { padding: 20px var(--side) 60px; max-width: 46em; font-size: 1.1rem; }
+  @media (max-width: 860px) {
+    #cards > .card { grid-column: span 12; } #cards { gap: 26px 0; } #c-control { padding-block: 8px; } #c-practice > div, #plan, .result { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<header id="head"><div class="row">
+  <div style="min-width:0;max-width:100%"><select id="who" aria-label="Patient" dir="auto"></select><p id="status" role="status"></p></div>
+  <div id="start"><button class="go" id="main">Start</button><select id="what" aria-label="Exercise"></select></div>
+</div><svg aria-hidden="true"><path id="line2" fill="#b7c7ea"/><path id="line" fill="#ffffff"/></svg></header>
+<p class="error" id="error" role="alert"></p>
+
+<main id="one" hidden>
+  <div id="cards"></div>
+  <section id="plan"><h2 class="title">Plan for this patient</h2>
+    <details class="fold"><summary>Difficulty<span id="dNow"></span></summary>
+      <h4>Circles game</h4><div id="f-game"></div><h4>Voice balance</h4><div id="f-voice"></div><p id="dSaved" role="status">Used from the next start.</p></details>
+    <details class="fold"><summary>Goal<span id="gNow" dir="auto"></span></summary><form id="goal">
+      <label>What<select id="gKind"><option value="">No goal</option><option value="sessions">Exercises each week</option><option value="steadiness">Steadiness score</option><option value="circles">Circles in one game</option></select></label>
+      <label>Target<input id="gTarget" type="number" min="1" max="100" value="3"></label>
+      <label>In the patient's own words<input id="gNote" maxlength="200" dir="auto" placeholder="Walk to the shop without a stick"></label>
+      <button class="go small">Save goal</button> <span id="gSaved" role="status"></span></form></details>
+    <details class="fold"><summary>Board<span id="cloud"></span></summary>
+      <button class="quiet" id="zero">Set zero (empty board)</button><br><a class="quiet" href="/" target="_blank">Show the live numbers</a><br><a class="quiet" href="/stand" target="_blank">Show where to stand</a><br><a class="quiet" href="/cloud-history" target="_blank">Show the cloud history</a></details>
+  </section>
+  <section id="resultsPart"><h2 class="title">Results and notes</h2><div id="results"></div></section>
+</main>
+<p id="foot">We compare each patient only with their own results, on the same board and the same standing place. The app gives ideas. You decide. This is not a medical diagnosis.</p>
+
+<dialog id="new" aria-labelledby="newT"><h2 id="newT">Add a patient</h2><form id="add">
+  <label>Name or code. A code is safer than the full name.<input id="newName" maxlength="60" autocomplete="off" dir="auto" required></label>
+  <button class="go small">Add patient</button> <button type="button" class="quiet" id="newBack" style="margin-left:16px">Go back</button><p id="newError" role="alert"></p></form></dialog>
+
+<script src="/common.js"></script>
+<script src="/words.js"></script>
+<script>
+const ADD = 'add';                 // the last line of the patient list
+let now = null, active = null, fresh = false, shownCards = '', shownResults = '', shownList = '';
+const tell = e => { $('error').textContent = e ? e.message || e : ''; };
+// Run one change: show the error if there is one, then load the new data
+const act = f => async ev => { if (ev && ev.preventDefault) ev.preventDefault(); tell(''); try { await f(ev); await state(); await load(); } catch (e) { tell(e); } };
+const command = (page, action) => act(() => post('/api/command', { page, action }));
+
+// ---------- top: patient, one status, one main button ----------
+let asked = 0;
+async function state() {
+  const mine = ++asked, d = await get('/api/state');
+  if (mine !== asked) return;                         // a newer question is on the way: ignore this old answer
+  now = d;
+  const list = JSON.stringify([d.patients, d.active]);
+  if (list !== shownList) {
+    shownList = list;
+    $('who').replaceChildren(...(d.active ? [] : [el('option', { value: '', textContent: 'Choose a patient' })]),
+      ...d.patients.map(p => el('option', { value: p.id, textContent: p.name })), el('option', { value: ADD, textContent: 'Add a new patient' }));
+    $('who').value = d.active;
+  }
+  put('cloud', d.fake ? 'Simulated data, nothing is saved' : ({ off: 'Saved on this PC, Firebase is off', saved: 'Saved on this PC and in Firebase', waiting: 'Saved on this PC, sending to Firebase' })[d.cloud]
+    || 'Saved on this PC, Firebase does not answer. It will try again');
+  if (d.active !== active) { active = d.active; fresh = true; shownCards = shownResults = ''; }
+  showTop();
+}
+// What the button does next, and the one status
+let next = null;
+function showTop() {
+  const l = now.live, open = now.screen_open, busy = open && l.page && l.page !== 'home', kind = $('what').value;
+  const start = 'Start ' + KINDS[kind].toLowerCase(), side = leanSide();
+  let button = start, text, off = false;
+  next = command(kind, 'start');
+  if (!active) { button = 'Add a patient'; text = 'Choose a patient or add a new one'; next = () => $('new').showModal(); }
+  else if (!open) { button = 'Open the patient screen'; text = board.problem || 'The patient screen is not open'; next = () => window.open('/patient', 'patient'); }
+  else if (l.locked) { text = 'Press "Begin" on the patient screen'; off = true; }
+  else if (busy) {
+    button = 'Stop'; next = command(l.page, 'stop');
+    text = { waiting: 'waits for the patient to step on the board', ready: 'starts now', paused: 'is paused, the patient stepped off', running: `is running, ${Math.ceil(l.left || 0)} seconds left` }[l.phase] || 'is ending';
+    text = board.problem || `${KINDS[l.page]} ${text}`;
+  }
+  else if (board.problem) { text = board.problem; off = true; }
+  else text = !board.onBoard ? 'Nobody is on the board' : 'On the board, ' + (board.moving > MOVES_A_LOT ? 'moving a lot' : side ? 'leaning ' + side : 'standing steady');
+  put('main', button); $('main').disabled = off; $('what').hidden = !!busy || !active;
+  put('status', text + (now.fake ? ' (simulated data)' : ''));
+}
+$('main').onclick = () => next && next();
+$('what').replaceChildren(...Object.entries(KINDS).map(([k, name]) => el('option', { value: k, textContent: 'Exercise: ' + name.toLowerCase() })));
+$('what').onchange = showTop;
+$('who').onchange = () => {
+  const id = $('who').value;
+  if (id === ADD) { $('who').value = active; $('new').showModal(); } else act(() => post('/api/patient/select', { id }))();
+};
+$('newBack').onclick = () => $('new').close();
+$('add').onsubmit = async ev => {
+  ev.preventDefault(); $('newError').textContent = '';
+  try { await post('/api/patient/add', { name: $('newName').value }); $('newName').value = ''; $('new').close(); await state(); await load(); }
+  catch (e) { $('newError').textContent = e.message; }
+};
+$('zero').onclick = act(async () => { if (confirm('Is the board EMPTY? Nobody may stand on it.')) await get('/tare'); });
+
+// ---------- the 5 cards ----------
+function card(id, d) {
+  const c = Words.cards(d)[id], pic = el('div', { innerHTML: Words.picture(id, d) });       // the picture has only numbers and our own words
+  const table = el('table', {}, el('tr', {}, ...['', 'This week', 'Last week'].map(t => el('th', { textContent: t }))),
+    ...c.raw.map(row => el('tr', {}, ...row.map(t => el('td', { textContent: t })))));
+  const fold = (name, inner) => el('details', {}, el('summary', { textContent: name }), inner);
+  const six = id === 'steady' ? el('p', { textContent: 'Score of the last 6 weeks: ' + d.weeks.map(w => w.steadiness == null ? 'no test' : Math.round(w.steadiness)).join(', ') }) : '';
+  const text = [el('h2', { textContent: c.name }), el('h3', { textContent: c.say })];
+  const rest = [c.number == null ? '' : el('div', { className: 'number' }, c.number + ' ', el('small', { textContent: c.unit })),
+    el('p', { textContent: c.change }), el('p', { className: 'idea', textContent: 'Idea: ' + c.idea }),
+    el('div', { className: 'more' }, fold('What is this?', el('p', { textContent: c.what })), fold('More details', el('div', {}, table, six)))];
+  const box = el('article', { className: 'card', id: 'c-' + id });
+  if (id !== 'practice') { box.append(...text, pic, ...rest); return box; }
+  const today = new Date().getDay();
+  box.append(el('div', {}, el('div', {}, ...text, ...rest), el('div', { id: 'week' }, ...d.weeks[d.weeks.length - 1].days.map((n, i) =>
+    el('div', { className: `${n ? 'on' : ''} ${i > today ? 'later' : ''} ${i === today ? 'today' : ''}` }, n ? String(n) : '', el('i'), ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][i])))));
+  return box;
+}
+
+// ---------- one patient ----------
+async function load() {
+  $('one').hidden = !active;
+  if (!active) return;
+  const id = active, d = await get('/api/patient?id=' + id);
+  if (id !== active) return;                          // another patient was chosen meanwhile
+  const p = d.patient, g = d.goal, level = p.difficulty.game, word = k => LEVELS.game[k][1].find(c => c[0] === level[k])[1].split(' (')[0].toLowerCase();
+  const key = JSON.stringify([id, d.weeks, d.goal]);
+  if (key !== shownCards) { shownCards = key; $('cards').replaceChildren(...['steady', 'sides', 'reach', 'control', 'practice'].map(k => card(k, d))); }
+  put('dNow', `${word('size')} circles, ${word('wait')} speed, ${level.time} seconds`.replace(/^./, c => c.toUpperCase()));
+  put('gNow', g ? `${g.now} of ${g.target} ${g.text}${g.done ? ', reached' : ''}${g.note ? '. ' + g.note : ''}` : 'No goal yet');
+  if (fresh) {                                        // the forms are filled only once, so typing is never lost
+    fresh = false;
+    $('gKind').value = p.goal ? p.goal.kind : ''; $('gTarget').value = p.goal ? p.goal.target : 3; $('gNote').value = p.goal ? p.goal.note : '';
+    $('gSaved').textContent = ''; $('dSaved').textContent = 'Used from the next start.';
+    for (const game of ['game', 'voice']) $('f-' + game).replaceChildren(...Object.entries(LEVELS[game]).map(([k, [name, list]]) => {
+      const s = el('select', { name: k }, ...list.map(([v, t]) => el('option', { value: v, textContent: t })));
+      s.value = p.difficulty[game][k]; s.onchange = act(() => saveLevel(game));
+      return el('label', { textContent: name }, s);
+    }));
+  }
+  const notes = JSON.stringify(d.sessions.map(s => [s.id, s.note]));
+  const typing = [...document.querySelectorAll('.result textarea')].some(t => t.value !== t.defaultValue || t === document.activeElement);
+  if (shownResults === '' || (notes !== shownResults && !typing)) { shownResults = notes; results(d); }
+}
+async function saveLevel(game) {
+  const values = Object.fromEntries([...$('f-' + game).querySelectorAll('select')].map(s => [s.name, +s.value]));
+  await post('/api/patient/difficulty', { id: active, game, values });
+  $('dSaved').textContent = 'Saved. Used from the next start.';
+}
+$('goal').onsubmit = act(async () => {
+  await post('/api/patient/goal', { id: active, kind: $('gKind').value, target: +$('gTarget').value, note: $('gNote').value });
+  $('gSaved').textContent = 'Goal saved';
+});
+
+// ---------- results and notes, newest day first ----------
+function results(d) {
+  const days = [...new Set(d.sessions.map(s => s.time.slice(0, 10)))].reverse();
+  $('results').replaceChildren(...days.flatMap((day, n) => [
+    el('div', { className: 'day' }, el('h3', { textContent: dayText(day) }),
+      el('a', { className: n ? 'quiet' : 'go small', target: '_blank', href: `/report?patient=${d.patient.id}&date=${day}`, textContent: 'Open the session summary' })),
+    ...d.sessions.filter(s => s.time.startsWith(day)).reverse().map(s => {
+      const box = el('textarea', { defaultValue: s.note, maxLength: 1000, dir: 'auto', placeholder: 'What did you see? What is next?', ariaLabel: 'Note for ' + KINDS[s.kind] });
+      const told = el('span', { role: 'status' });
+      const save = el('button', { className: 'quiet', textContent: 'Save note', onclick: async () => {
+        try { await post('/api/session/note', { id: s.id, note: box.value }); box.defaultValue = box.value; told.textContent = ' Note saved'; } catch (e) { told.textContent = ' ' + e.message; } } });
+      return el('div', { className: 'result' }, el('div', {}, el('b', { textContent: `${KINDS[s.kind]}, ${s.time.slice(11)}` }), el('p', { textContent: Words.result(s) }),
+        el('div', { className: 'more' }, el('details', {}, el('summary', { textContent: 'More details' }),
+          el('table', {}, ...METRICS[s.kind].filter(([k]) => s.metrics[k] != null).map(([k, name, unit]) => el('tr', {}, el('td', { textContent: name }), el('td', { textContent: s.metrics[k] + unit }))),
+            el('tr', {}, el('td', { textContent: 'Difficulty' }), el('td', { textContent: difficultyText(s.kind, s.difficulty) })))))),
+        el('div', {}, box, save, told));
+    })]));
+  if (!days.length) $('results').textContent = 'No results yet. Start a standing test.';
+}
+
+// ---------- the line of water under the name follows the patient ----------
+let lean = 0, moving = 0, last = 0;
+function draw(ms) {
+  const t = ms / 1000, dt = Math.min(0.1, t - last); last = t;
+  lean += (board.lean - lean) * Math.min(1, dt * 2.5); moving += (board.moving - moving) * Math.min(1, dt * 1.5);
+  const waves = stillWater.matches ? 0 : 1 + moving * 7, time = stillWater.matches ? 0 : t, w = $('head').clientWidth;
+  water($('line2'), w, 70, 34, waves * 1.2, time * 0.7 + 2, lean * 0.24); water($('line'), w, 70, 42, waves, time, lean * 0.24);
+  requestAnimationFrame(draw);
+}
+const OFF = 'The server is not running.';
+every(async () => {
+  const before = active;
+  try { await state(); if (before !== active) await load(); if ($('error').textContent === OFF) tell(''); } catch { tell(OFF); }
+}, 600);
+every(load, 3000); every(readBoard, 200); requestAnimationFrame(draw);
+</script>
+</body>
+</html>

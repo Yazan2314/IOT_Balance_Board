@@ -5,19 +5,19 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Circles exercise</title>
 <style>
-  :root { --bg:#0f1a17; --panel:#17241f; --fg:#eef4f0; --muted:#8fa69a; --ball:#ffb347; --target:#3fd3a2; --warn:#ff6b6b; }
+  :root { --bg:#f8e6e1; --panel:#fff; --fg:#131c3b; --muted:#4b5679; --target:#1246c8; }
   * { box-sizing:border-box; }
-  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font-family:system-ui,sans-serif; overflow:hidden; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font-family:Bahnschrift,"DIN Alternate",Roboto,"Segoe UI",sans-serif; overflow:hidden; }
   #c { position:fixed; inset:0; width:100%; height:100%; display:block; }
   .hud { position:fixed; top:12px; left:16px; right:16px; display:flex; gap:22px; align-items:baseline; flex-wrap:wrap; pointer-events:none; }
   .big { font-size:2.4rem; font-weight:800; font-variant-numeric:tabular-nums; }
   .k { color:var(--muted); font-size:.95rem; }
   .bar { position:fixed; bottom:14px; left:16px; right:16px; display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
-  button { font:inherit; font-weight:700; min-height:44px; padding:0 18px; border:0; border-radius:10px; background:var(--target); color:#06231a; cursor:pointer; }
+  button { font:inherit; font-weight:700; min-height:44px; padding:0 18px; border:0; border-radius:10px; background:var(--target); color:#fff; cursor:pointer; }
   button:disabled { opacity:.45; cursor:default; }
   button.ghost { background:var(--panel); color:var(--fg); }
   label { color:var(--muted); display:flex; gap:8px; align-items:center; }
-  .over { position:fixed; inset:0; display:none; align-items:center; justify-content:center; text-align:center; background:rgba(10,18,15,.78); }
+  .over { position:fixed; inset:0; display:none; align-items:center; justify-content:center; text-align:center; background:rgba(248,230,225,.92); }
   .over.on { display:flex; }
   .over > div { max-height:100%; overflow:auto; padding:16px; }
   #end { background:var(--bg); }
@@ -27,24 +27,25 @@
   .side b { display:block; font-size:1.6rem; }
   table { margin:0 auto 14px; border-collapse:collapse; font-size:.9rem; } td, th { padding:4px 8px; } th { color:var(--muted); }
   .over p { color:var(--muted); font-size:1.2rem; margin:0 0 18px; }
+  .inside .solo, .inside .bar, .inside #end { display:none; }   /* inside the patient screen: only the game, no settings and no numbers */
   @media (max-width:480px) { table { font-size:.72rem; } td, th { padding:3px; } }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div class="hud">
-  <div><span class="big" id="score">0</span> <span class="k">targets</span></div>
+  <div><span class="big" id="score">0</span> <span class="k">circles</span></div>
   <div><span class="big" id="time">60</span> <span class="k">seconds</span></div>
-  <div><span class="big" id="lr">—</span> <span class="k">% left / right leg</span></div>
-  <div class="k" id="src">connecting…</div>
+  <div class="solo"><span class="big" id="lr">—</span> <span class="k">% left / right leg</span></div>
+  <div class="k solo" id="src">connecting…</div>
 </div>
 <div class="bar">
-  <button id="start">Start (60 s)</button>
-  <button class="ghost" id="zero">Set zero (empty board)</button>
+  <button id="start">Start</button>
+  <button class="ghost solo" id="zero">Set zero (empty board)</button>
   <button class="ghost" id="centre">Set centre</button>
-  <label>Sensitivity <input id="gain" type="range" min="1.5" max="4" step="0.5" value="2"></label>
-  <label>Hold time <select id="hold"><option value="1">1 s</option><option value="1.5" selected>1.5 s</option><option value="2.5">2.5 s</option></select></label>
-  <a href="/"><button class="ghost">Numbers page</button></a>
+  <label class="solo">Sensitivity <input id="gain" type="range" min="1.5" max="4" step="0.5" value="2"></label>
+  <label class="solo">Hold time <select id="hold"><option value="1">1 s</option><option value="1.5" selected>1.5 s</option><option value="2.5">2.5 s</option></select></label>
+  <a href="/" class="solo"><button class="ghost">Numbers page</button></a>
 </div>
 <div class="over" id="pause"><div><h1>Paused</h1><p id="pauseP"></p></div></div>
 <div class="over" id="end"><div><h1 id="endT">Well done!</h1><p id="endP"></p>
@@ -54,7 +55,7 @@
   <p style="font-size:.9rem">The path of your weight during the game (front is up).</p>
   <table id="history"></table>
   <p style="font-size:.9rem">Compare only games with the same settings and the same standing place. Not a medical diagnosis.</p>
-  <button id="again">Play again</button> <button class="ghost" id="clear">Delete saved games</button></div></div>
+  <button id="again">Play again</button> <button class="ghost solo" id="clear">Delete saved games</button></div></div>
 
 <script>
 {
@@ -76,7 +77,10 @@ const PLACES = {          // [x, y]: -1..1. Always the same places, so games can
   'half front-left':[-0.38, 0.34], 'half front-right':[0.38, 0.34], 'half back-left':[-0.38, -0.34], 'half back-right':[0.38, -0.34],
   centre:[0, 0] };
 const SHAPE = 37 / 74;    // the real board is 74 x 37 cm: the height is half of the width
-const MAX_WAIT = 10;      // seconds; after this the circle counts as "not reached" and we go on
+// Difficulty. The therapist can change it for each patient (see startExercise at the end).
+// size = radius of the circle, wait = seconds to reach it (then it counts as "not reached"), time = seconds
+let level = { size:0.13, wait:10, time:60 };
+let saveKey = 'moves';    // every patient has an own list of saved games
 
 const game = { running:false, paused:false, score:0, left:60, ready:0, target:null, holdT:0, trail:[] };
 const ball = { x:0, y:0, tx:0, ty:0 };       // -1..1 in both axes
@@ -100,7 +104,7 @@ function newTarget() {
     order = [...mix(all.slice(0, 4)), ...mix(all.slice(4))];
   }
   const side = order.shift(), [x, y] = PLACES[side];
-  game.target = { side, x, y, r:0.13, wait:0, reached:false, from:avg, path:0, sec:0, broken:!avg };
+  game.target = { side, x, y, r:level.size, wait:0, reached:false, from:avg, path:0, sec:0, broken:!avg };
   game.holdT = 0;
 }
 
@@ -143,7 +147,7 @@ async function poll() {
 
 function start() {
   setting = 0;
-  Object.assign(game, { running:true, paused:false, score:0, left:60, ready:3, target:null, trail:[] });
+  Object.assign(game, { running:true, paused:false, score:0, left:level.time, ready:3, target:null, trail:[] });
   order = []; still = []; moves = []; avg = lastCop = null; missed = settle = 0;
   sum = { holdMm:0, holdSec:0, direct:0, path:0, sec:0 };
   $('gain').disabled = $('hold').disabled = true;             // same settings for the whole game
@@ -190,7 +194,7 @@ function play(dt) {
         sum.direct += Math.hypot(avg.x - t.from.x, avg.y - t.from.y); sum.path += t.path; sum.sec += t.sec;
       }
     }
-    else if (t.wait > MAX_WAIT) { missed++; newTarget(); }
+    else if (t.wait > level.wait) { missed++; newTarget(); }
   }
   game.holdT = inside ? game.holdT + dt : Math.max(0, game.holdT - dt * 2);
   if (game.holdT >= +$('hold').value) { game.score++; newTarget(); }
@@ -199,7 +203,7 @@ function play(dt) {
 }
 
 // Saved games stay in this browser only (phone or laptop)
-const load = () => { try { return JSON.parse(localStorage.getItem('moves')) || []; } catch { return []; } };
+const load = () => { try { return JSON.parse(localStorage.getItem(saveKey)) || []; } catch { return []; } };
 
 // How far the weight moved to one side (mm). The most extreme 2 % are ignored: they can be noise.
 function reach(values) {
@@ -212,14 +216,14 @@ function finish() {
   $('gain').disabled = $('hold').disabled = false;
   const now = new Date(), two = v => String(v).padStart(2, '0');
   const r = { date:`${two(now.getDate())}/${two(now.getMonth() + 1)} ${two(now.getHours())}:${two(now.getMinutes())}`,
-    leg:leftLeg(mean(still.map(p => p[0]))), gain:$('gain').value, hold:$('hold').value, centreSet,
+    leg:leftLeg(mean(still.map(p => p[0]))), gain:$('gain').value, hold:$('hold').value, centreSet, level:JSON.stringify(level),
     left:reach(moves.map(p => centre[0] - p.x)), right:reach(moves.map(p => p.x - centre[0])),
     front:reach(moves.map(p => p.y - centre[1])), back:reach(moves.map(p => centre[1] - p.y)),
     straight:sum.path ? sum.direct / sum.path * 100 : null,
     speed:sum.sec ? sum.path / sum.sec : null,
     shake:sum.holdSec ? sum.holdMm / sum.holdSec : null };
   const all = [...load(), r].slice(-50);
-  try { localStorage.setItem('moves', JSON.stringify(all)); } catch {}
+  try { localStorage.setItem(saveKey, JSON.stringify(all)); } catch {}
 
   const n = (v, unit) => v == null ? '–' : v.toFixed(0) + unit;
   const card = (name, value, text) => `<div class="side">${name}<b>${value}</b><span class="k">${text}</span></div>`;
@@ -237,24 +241,42 @@ function finish() {
   drawPath();
   // progress: only games with the same settings
   $('history').innerHTML = '<tr><th>date</th><th>left leg</th><th>reach L/R</th><th>reach F/B</th><th>straight</th><th>speed</th><th>shaking</th></tr>' +
-    all.filter(g => g.gain === r.gain && g.hold === r.hold && g.centreSet === r.centreSet).slice(-6).reverse().map(g =>
+    all.filter(g => g.gain === r.gain && g.hold === r.hold && g.centreSet === r.centreSet && g.level === r.level).slice(-6).reverse().map(g =>
       `<tr><td>${g.date}</td><td>${n(g.leg, ' %')}</td><td>${n(g.left, '')}/${n(g.right, '')}</td><td>${n(g.front, '')}/${n(g.back, '')}</td>` +
       `<td>${n(g.straight, ' %')}</td><td>${n(g.speed, '')}</td><td>${n(g.shake, '')}</td></tr>`).join('');
   $('end').classList.add('on');
+  // inside the patient screen: save the result to the patient
+  const one = v => v == null ? null : Math.round(v * 10) / 10;
+  if (parent !== window && parent.saveExercise) parent.saveExercise('game', {
+    circles:game.score, missed, left_leg:one(r.leg), reach_left:one(r.left), reach_right:one(r.right),
+    reach_front:one(r.front), reach_back:one(r.back), straight:one(r.straight), speed_mm_s:one(r.speed), shake_mm_s:one(r.shake) });
 }
 // Picture of the whole movement, same scale as in the game
 function drawPath() {
   const c = $('path'), g = c.getContext('2d'), k = $('gain').value / 2, w = c.width, h = c.height;
   const X = p => w / 2 + (p.x - centre[0]) / SIDE_MM * k * w / 2, Y = p => h / 2 - (p.y - centre[1]) / FRONT_MM * k * h / 2;
   g.clearRect(0, 0, w, h);
-  g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 2;
+  g.strokeStyle = 'rgba(19,28,59,.25)'; g.lineWidth = 2;
   g.strokeRect(1, 1, w - 2, h - 2);
   g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
-  g.strokeStyle = '#ffb347'; g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath();
+  g.strokeStyle = '#1246c8'; g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath();
   moves.forEach(p => g.lineTo(X(p), Y(p))); g.stroke();
 }
-$('clear').onclick = () => { if (confirm('Delete all saved games in this browser?')) { localStorage.removeItem('circles'); localStorage.removeItem('moves'); $('history').innerHTML = ''; } };
+$('clear').onclick = () => { if (confirm('Delete all saved games in this browser?')) { localStorage.removeItem('circles'); localStorage.removeItem(saveKey); $('history').innerHTML = ''; } };
 $('start').onclick = start; $('again').onclick = start;
+
+// used by the patient screen (/patient), which shows this page inside it
+window.prepare = (difficulty, patient) => {
+  level = { size:difficulty.size, wait:difficulty.wait, time:difficulty.time };
+  $('hold').value = difficulty.hold; saveKey = 'moves-' + patient;
+  $('time').textContent = game.left = level.time;
+  document.body.classList.add('inside');
+};
+window.startExercise = start;
+window.stopExercise = () => { game.running = game.paused = false; $('gain').disabled = $('hold').disabled = false; };
+window.liveState = () => ({
+  phase: game.paused ? 'paused' : game.running ? (game.ready > 0 ? 'ready' : 'running') : $('end').classList.contains('on') ? 'done' : 'idle',
+  left: Math.max(0, game.left), score: game.score });
 
 // screen <-> game coordinates (front = up on screen)
 // S = half of the board width on the screen. The circle you see is exactly the area that counts
@@ -286,34 +308,35 @@ function frame(now) {
 
 function draw() {
   const u = devicePixelRatio;
-  cx.fillStyle = '#0f1a17'; cx.fillRect(0, 0, W, H);
+  cx.fillStyle = '#f8e6e1'; cx.fillRect(0, 0, W, H);
   // board outline + centre cross
-  cx.strokeStyle = 'rgba(255,255,255,.08)'; cx.lineWidth = 2 * u;
+  cx.fillStyle = '#fff'; cx.fillRect(sx(-1), sy(1), sx(1) - sx(-1), sy(-1) - sy(1));
+  cx.strokeStyle = '#d5def3'; cx.lineWidth = 2 * u;
   cx.strokeRect(sx(-1), sy(1), sx(1) - sx(-1), sy(-1) - sy(1));
   cx.beginPath(); cx.moveTo(sx(0), sy(1)); cx.lineTo(sx(0), sy(-1)); cx.moveTo(sx(-1), sy(0)); cx.lineTo(sx(1), sy(0)); cx.stroke();
-  cx.fillStyle = 'rgba(255,255,255,.35)'; cx.font = `${14 * u}px system-ui`; cx.textAlign = 'center';
-  cx.fillText('FRONT', sx(0), sy(1) - 8 * u); cx.fillText('LEFT', sx(-1) + 24 * u, sy(0) - 8 * u); cx.fillText('RIGHT', sx(1) - 26 * u, sy(0) - 8 * u);
+  cx.fillStyle = '#4b5679'; cx.font = `${14 * u}px Bahnschrift, Roboto, sans-serif`; cx.textAlign = 'center';
+  cx.fillText('front', sx(0), sy(1) - 8 * u); cx.fillText('left', sx(-1) + 24 * u, sy(0) - 8 * u); cx.fillText('right', sx(1) - 26 * u, sy(0) - 8 * u);
   // target with hold ring
   const t = game.target;
   if (game.running && t) {
     const R = t.r * S();
-    cx.fillStyle = 'rgba(63,211,162,.18)'; cx.beginPath(); cx.arc(sx(t.x), sy(t.y), R, 0, 7); cx.fill();
-    cx.strokeStyle = '#3fd3a2'; cx.lineWidth = 3 * u; cx.stroke();
+    cx.fillStyle = '#b7c7ea'; cx.beginPath(); cx.arc(sx(t.x), sy(t.y), R, 0, 7); cx.fill();
+    cx.strokeStyle = '#1246c8'; cx.lineWidth = 3 * u; cx.stroke();
     const p = game.holdT / +$('hold').value;
     cx.lineWidth = 8 * u; cx.beginPath(); cx.arc(sx(t.x), sy(t.y), R + 10 * u, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); cx.stroke();
   }
   // trail + ball
-  cx.strokeStyle = 'rgba(255,179,71,.35)'; cx.lineWidth = 4 * u; cx.beginPath();
+  cx.strokeStyle = 'rgba(19,28,59,.18)'; cx.lineWidth = 4 * u; cx.beginPath();
   game.trail.forEach(([x, y], i) => i ? cx.lineTo(sx(x), sy(y)) : cx.moveTo(sx(x), sy(y))); cx.stroke();
-  cx.fillStyle = onBoard ? '#ffb347' : '#5d6b64';
+  cx.fillStyle = onBoard ? '#131c3b' : '#8f97b3';
   cx.beginPath(); cx.arc(sx(ball.x), sy(ball.y), S() * 0.05, 0, 7); cx.fill();
   cx.strokeStyle = '#fff'; cx.lineWidth = 3 * u; cx.stroke();
   if (game.running && game.ready > 0) {
-    cx.fillStyle = '#eef4f0'; cx.font = `700 ${22 * u}px system-ui`;
+    cx.fillStyle = '#131c3b'; cx.font = `700 ${22 * u}px Bahnschrift, Roboto, sans-serif`;
     cx.fillText(`Stand still… ${Math.ceil(game.ready)}`, W / 2, sy(0.55));
   }
   if (!game.running && !$('end').classList.contains('on')) {
-    cx.fillStyle = '#eef4f0'; cx.font = `700 ${Math.min(28 * u, W / 26)}px system-ui`;
+    cx.fillStyle = '#131c3b'; cx.font = `700 ${Math.min(28 * u, W / 26)}px Bahnschrift, Roboto, sans-serif`;
     cx.fillText(problem || (setting > 0 ? 'Stand still… setting the centre' : onBoard ? 'Press Start, then move the ball with your weight' : 'Step on the board, then press Start'), W / 2, sy(0.55));
   }
 }

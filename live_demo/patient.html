@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Patient screen</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  html, body { height: 100%; }
+  #patient { background: var(--dawn); position: relative; overflow: hidden; text-align: center; height: 100%; min-height: 540px; }
+  #sea { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #sky { position: absolute; inset: 0 0 auto; padding: 18px 20px; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 1.15rem; }
+  #say { font-size: clamp(2.1rem, 7.4vw, 5.2rem); font-weight: 600; line-height: 1.08; letter-spacing: -.01em; margin: 2vh auto 0; max-width: 15em; text-wrap: balance; min-height: 1.1em; }
+  #facts { position: absolute; inset: auto 0 0; padding: 0 4vw 5vh; color: #fff; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3vw; }
+  #facts b { display: block; font-size: clamp(1.25rem, 3.1vw, 2.3rem); font-weight: 600; line-height: 1.15; }
+  #facts span { font-size: clamp(.95rem, 1.6vw, 1.2rem); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  #ring text { font-family: inherit; fill: var(--ink); text-anchor: middle; }
+  /* The exercise pages run in here. Only the game is visible: the test and the voice exercise use the big ring */
+  #room { position: fixed; inset: 0; background: var(--dawn); display: flex; flex-direction: column; visibility: hidden; }
+  #room.show { visibility: visible; } #room iframe { flex: 1; border: 0; width: 100%; } #room .top { padding: 6px 20px; }
+  #hello { position: fixed; inset: 0; background: var(--sea); color: #fff; display: grid; place-content: center; justify-items: center; text-align: center; gap: 26px; padding: 20px; }
+  #hello h1 { font-size: clamp(2.4rem, 8vw, 5rem); font-weight: 600; line-height: 1.05; } #hello button { background: #fff; color: var(--sea); font-size: 2rem; } #hello :focus-visible { outline-color: #fff; }
+  #pick { background: var(--sea); color: #fff; } #pick :focus-visible { outline-color: #fff; }
+  #kinds button { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 2px solid rgba(255,255,255,.4); padding: 20px 0; font-size: 1.7rem; font-weight: 600; }
+  #kinds span { display: block; font-size: 1.1rem; font-weight: 400; } #kinds button:hover { background: var(--deep); padding-left: 12px; }
+  @media (max-width: 620px) {
+    #say { font-size: 2.5rem; margin-top: 10px; }
+    #facts { grid-template-columns: 1fr; gap: 8px; padding-bottom: 18px; } #facts b { font-size: 1.35rem; }
+    #facts > div { display: flex; justify-content: center; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+<main id="patient">
+  <svg id="sea" aria-hidden="true">
+    <path id="far" fill="#b7c7ea"/><path id="near" fill="#1246c8"/>
+    <g id="ring"><circle r="100" fill="#fff"/><circle r="86" fill="none" stroke="#e8eefb" stroke-width="16"/>
+      <circle id="arc" r="86" fill="none" stroke="#1246c8" stroke-width="16" stroke-linecap="round" transform="rotate(-90)" pathLength="100"/>
+      <text id="score" y="14" font-size="78" font-weight="600"></text><text id="scoreText" y="42" font-size="19"></text></g>
+    <path id="front" fill="#1246c8" opacity=".78"/>
+  </svg>
+  <div id="sky"><div class="top"><span id="name" dir="auto"></span><span id="saved" role="status"></span><button class="quiet" id="choose">Choose an exercise</button></div>
+    <h1 id="say" role="status"></h1></div>
+  <div id="facts"></div>
+</main>
+
+<div id="room"><div class="top"><span>Move the ball into the circle with your weight</span><button class="quiet" id="stopGame">Stop</button></div><iframe id="frame" title="Exercise"></iframe></div>
+<dialog id="pick" aria-labelledby="pickT"><h2 id="pickT">What do you want to do?</h2><div id="kinds">
+  <button data-page="test">Standing test<span>Stand still for 30 seconds</span></button>
+  <button data-page="game">Circles game<span>Move the ball with your weight</span></button>
+  <button data-page="voice">Voice balance<span>Listen, without looking at the screen</span></button></div><button class="quiet" id="back">Go back</button></dialog>
+<div id="hello"><h1>Balance Board</h1><button class="go" id="begin">Begin</button><p>This also turns on the voice.</p></div>
+
+<script src="/common.js"></script>
+<script src="/words.js"></script>
+<script>
+// One screen, one message. The exercises (/test, /game, /voice) run in the frame inside this page. This page
+// 1. does what the therapist screen asks (start, stop),  2. gives the exercises the difficulty of the patient,
+// 3. starts them when the patient stands on the board,   4. saves their results to the right patient.
+let me = null, active = null, lastCommand = null;
+let page = 'home';           // home / test / game / voice
+let run = null;              // the open exercise: { patient, difficulty, all (seconds), started, began, wait }
+let message = '', until = 0; // a short message, for example "Well done"
+const frame = $('frame'), inside = () => frame.contentWindow;
+const locked = () => !$('hello').hidden;
+const tell = (text, sec = 6) => { message = text; until = performance.now() + sec * 1000; };
+
+async function load() { me = active ? await get('/api/patient?id=' + active) : null; facts(); }
+
+// ---------- the three facts at the bottom ----------
+function facts() {
+  $('choose').hidden = !me; $('facts').hidden = !me;
+  put('name', (me ? me.patient.name : '') + (board.fake ? ' (simulated data)' : ''));
+  if (!me) return;
+  const [last, now] = me.weeks.slice(-2), g = me.goal, game = me.sessions.filter(s => s.kind === 'game').pop();
+  const better = { better: ['Steadier', 'than last week'], same: ['About the same', 'as last week'], more: ['More movement', 'than last week'],
+    first: ['A good start', 'compare again next week'], none: ['No test yet', 'this week'] }[Words.trend(now, last)];
+  const what = { sessions: 'exercises', steadiness: 'steadiness', circles: 'circles' };
+  const goal = !g ? [`${now.count} ${now.count === 1 ? 'exercise' : 'exercises'}`, 'this week']
+    : [g.done ? 'Goal reached' : `${g.now} of ${g.target} ${what[me.patient.goal.kind]}`, g.note ? 'My goal: ' + g.note : 'my goal this week'];
+  const circles = game ? [`${game.metrics.circles} circles`, 'reached in your last game'] : ['No circles yet', 'play the circles game'];
+  $('facts').replaceChildren(...[circles, goal, better].map(([a, b]) => el('div', {}, el('b', { textContent: a }), el('span', { textContent: b, dir: 'auto' }))));
+}
+
+// ---------- open, run and close an exercise ----------
+async function open(name) {
+  if (page !== 'home') await close();
+  await load();
+  if (!me) return;
+  page = name; message = '';
+  const difficulty = me.patient.difficulty[name] || null;
+  const mine = run = { patient: me.patient.id, difficulty, all: difficulty ? difficulty.time : 30, loaded: false, started: false, began: false, wait: 0 };
+  await new Promise(ok => { frame.onload = ok; frame.src = '/' + name; });
+  if (run !== mine) return;                                       // stopped while the page was loading
+  if (inside().prepare) inside().prepare(run.difficulty, run.patient);
+  $('room').classList.toggle('show', name === 'game');
+  run.loaded = true;
+}
+async function close() {
+  if (page === 'home') return;
+  const stop = run.loaded && inside().stopExercise;
+  page = 'home'; run = null; $('room').classList.remove('show');
+  try { if (stop) await stop(); } catch {}                        // the server must know it before the page is gone
+  frame.onload = null; frame.src = 'about:blank';
+  await load();
+}
+const state = () => run && run.loaded && inside().liveState ? inside().liveState() : { phase: 'idle', left: 0 };
+
+// Called 5x per second: start when the patient stands on the board, and notice the end
+async function follow() {
+  if (!run || !run.loaded) return;
+  const s = state(), busy = ['ready', 'running', 'paused'].includes(s.phase);
+  if (!run.started) {
+    run.wait = board.onBoard ? run.wait + 1 : 0;                  // standing for about one second
+    if (run.wait >= 5) { run.started = true; run.wait = 0; inside().startExercise(); }
+  }
+  else if (busy) run.began = true;
+  else if (run.began || s.error || ++run.wait > 25) {             // finished, stopped, or it did not start
+    const done = s.phase === 'done' && run.began;
+    await close();
+    tell(done ? 'Well done' : /stepped off/.test(s.reason) ? 'You stepped off. Please try again.' : 'It stopped. Please try again.');
+  }
+}
+
+// The game and the voice exercise call this at the end. (The server saves the standing test itself.)
+window.saveExercise = async function (kind, metrics) {
+  const result = { kind, metrics: { ...metrics }, patient: run.patient, difficulty: run.difficulty };
+  for (let tries = 0; tries < 20; tries++) {
+    try { await post('/api/session/add', result); $('saved').textContent = ''; return load(); }
+    catch { $('saved').textContent = 'Not saved yet, trying again'; await new Promise(ok => setTimeout(ok, 2000)); }
+  }
+  $('saved').textContent = 'The result was NOT saved. Tell your therapist.';
+};
+
+// ---------- the one sentence ----------
+function sentence() {
+  if (board.problem) return 'Please call your therapist';
+  if (!me) return 'Please wait for your therapist';
+  if (performance.now() < until) return message;
+  if (run) {
+    if (!board.onBoard) return run.started ? 'Step back on the board' : 'Step on the board';
+    return { test: 'Stand still', game: 'Move to the circle', voice: run.started ? 'Look ahead and listen' : 'Stand still' }[page];
+  }
+  if (!board.onBoard) return 'Step on the board';
+  if (board.moving > MOVES_A_LOT) return 'Slow down and stand still';
+  const side = leanSide();
+  return side ? `You lean ${Math.abs(board.lean) < 0.6 ? 'a little ' : ''}to the ${side}` : 'You are steady';
+}
+let said = 0;
+function texts(now) {
+  if (now - said > 1200) { said = now; put('say', sentence()); }                       // not faster than people can read
+  const busy = run && run.began, s = busy ? state() : null, test = me && me.sessions.filter(x => x.kind === 'test').pop();
+  const score = test ? test.metrics.steadiness : null;                                // the newest standing test
+  put('score', busy ? String(Math.ceil(s.left)) : score == null ? '–' : String(score));
+  put('scoreText', busy ? (s.phase === 'ready' ? 'get ready' : 'seconds') : 'steadiness');
+  const part = busy ? (s.phase === 'ready' ? 100 : s.left / run.all * 100) : score || 0;
+  $('arc').style.visibility = part > 0 ? '' : 'hidden'; $('arc').setAttribute('stroke-dasharray', `${part} 100`);
+  put('choose', run ? 'Stop' : 'Choose an exercise');
+}
+
+// ---------- the water ----------
+let lean = 0, moving = 0, last = 0;
+function draw(ms) {
+  const t = ms / 1000, dt = Math.min(0.1, t - last); last = t;
+  // During an exercise the water stays calm: a patient who sees the own movement would correct it, and the test would not be fair
+  lean += ((run ? 0 : board.lean) - lean) * Math.min(1, dt * 2.5);
+  moving += ((run ? 0 : board.moving) - moving) * Math.min(1, dt * 1.5);
+  const waves = stillWater.matches ? 0 : 2.5 + moving * 15, time = stillWater.matches ? 0 : t;
+  const w = $('patient').clientWidth, h = $('patient').clientHeight, phone = w <= 620, base = h * (phone ? 0.66 : 0.64);
+  const r = Math.min(w * 0.36, h * (phone ? 0.185 : 0.215)), x = w / 2 + lean * w * 0.16, y = surface(x, w, base, waves, time, lean) - r * 0.62;
+  water($('far'), w, h, base - 16, waves * 1.2, time * 0.7 + 2, lean * 0.7); water($('near'), w, h, base, waves, time, lean);
+  $('front').setAttribute('d', $('near').getAttribute('d'));       // the same water again, half clear, in front of the ring
+  $('ring').setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(lean * 9).toFixed(2)}) scale(${(r / 100).toFixed(3)})`);
+  texts(ms); requestAnimationFrame(draw);
+}
+
+// ---------- the therapist screen ----------
+async function poll() {
+  const s = state(), live = { page, locked: locked(), phase: run ? (run.began ? s.phase : 'waiting') : 'home', left: s.left, score: s.score };
+  const d = await post('/api/patient-screen', { live });
+  if (d.active !== active) { await close(); active = d.active; message = ''; await load(); }
+  if (lastCommand === null) lastCommand = d.command.id;            // do not repeat an old command
+  if (d.command.id === lastCommand) return;
+  lastCommand = d.command.id;
+  if (locked()) return;
+  if (d.command.action === 'start' && d.command.page !== 'home') await open(d.command.page); else await close();
+}
+every(poll, 400); every(readBoard, 200); every(follow, 200);
+every(async () => { if (active && !run) await load(); }, 5000);    // a new goal from the therapist
+
+$('choose').onclick = () => run ? close() : $('pick').showModal();
+$('stopGame').onclick = close; $('back').onclick = () => $('pick').close();
+document.querySelectorAll('#kinds button').forEach(b => b.onclick = () => { $('pick').close(); open(b.dataset.page); });
+$('begin').onclick = () => {
+  $('hello').hidden = true;
+  if (window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance('Welcome.'));   // unlocks the sound
+};
+facts(); requestAnimationFrame(draw);
+</script>
+</body>
+</html>

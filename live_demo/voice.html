@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voice balance</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; background:#0f1a17; color:#eef4f0; font-family:system-ui,sans-serif; display:grid; place-items:center; text-align:center; }
+  main { padding:24px; max-width:640px; }
+  h1 { font-size:clamp(1.8rem,6vw,3rem); margin:0 0 10px; }
+  p { color:#a9bdb3; font-size:1.2rem; margin:0 0 18px; }
+  #left { font-size:6rem; font-weight:800; line-height:1.1; font-variant-numeric:tabular-nums; }
+  #said { font-size:1.6rem; font-weight:700; color:#ffb347; min-height:2.2em; }
+  button { font:inherit; font-size:1.1rem; font-weight:700; min-height:52px; padding:0 28px; border:0; border-radius:10px; background:#3fd3a2; color:#06231a; cursor:pointer; }
+  button:disabled { opacity:.45; }
+  .cards { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:18px; }
+  .cards div { background:#17241f; border-radius:12px; padding:12px; } .cards b { display:block; font-size:1.8rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Balance with your ears</h1>
+  <p id="text">Look straight ahead, not at the screen. The voice speaks only when you drift away from the middle.</p>
+  <div id="left"></div>
+  <div id="said" role="status"></div>
+  <div class="cards" id="cards" hidden>
+    <div><b id="in"></b>of the time in the zone</div><div><b id="cues"></b>voice cues</div><div><b id="long"></b>longest steady time</div>
+  </div>
+  <button id="start">Start</button>
+</main>
+<script src="/cues.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const READY = 3;                       // seconds of standing still: their average is the middle
+let level = { zone:20, time:60 };      // the therapist can change it for each patient
+let state = 'idle';                    // idle / ready / running / paused / done
+let left = 0, ready = 0, still = [], middle = null, coach = null, smooth = null, last = 0, back = 'ready';
+let problem = '', onBoard = false;
+
+// The patient screen speaks for this page (the browser allows sound only after a click there)
+function say(words) {
+  $('said').textContent = words;
+  const w = parent !== window && parent.saveExercise ? parent : window;
+  if (!w.speechSynthesis) return;
+  const u = new w.SpeechSynthesisUtterance(words);
+  u.lang = 'en-US'; w.speechSynthesis.cancel(); w.speechSynthesis.speak(u);
+}
+
+function start() {
+  state = back = 'ready'; ready = READY; left = level.time; still = []; middle = smooth = null;
+  coach = new Cues.Coach(level.zone); last = performance.now();
+  $('cards').hidden = true; $('title').textContent = 'Balance with your ears';
+  say('Stand still and look ahead.');
+}
+
+function finish() {
+  state = 'done';
+  const r = coach.result();
+  $('in').textContent = r.in_zone + ' %'; $('cues').textContent = r.cues; $('long').textContent = r.longest_s + ' s';
+  $('cards').hidden = false; $('title').textContent = 'Finished';
+  say('Finished. Well done.');
+  if (parent !== window && parent.saveExercise) parent.saveExercise('voice', r);
+}
+
+function step(d, now) {
+  const dt = Math.min(0.5, (now - last) / 1000); last = now;
+  if (state === 'paused' && onBoard) {
+    state = back; coach.pause(); smooth = null; say('Go on.');
+    if (state === 'ready') { ready = READY; still = []; }          // the middle must come from quiet standing
+    return;
+  }
+  if (state !== 'ready' && state !== 'running') return;
+  if (!onBoard) {
+    back = state; state = 'paused'; say(problem || 'Paused. Step back on the board.');
+    return;
+  }
+  if (state === 'ready') {
+    still.push(d.cop); ready -= dt;
+    if (ready > 0 || still.length < 5) return;
+    middle = [0, 1].map(i => still.reduce((s, p) => s + p[i], 0) / still.length);
+    state = 'running'; say('Start.');
+    return;
+  }
+  // light filter, so noise of the board gives no cue
+  smooth = smooth ? smooth.map((v, i) => v + (d.cop[i] - v) * 0.4) : d.cop;
+  const words = coach.step(smooth[0] - middle[0], smooth[1] - middle[1], dt);
+  if (words) say(words);
+  left -= dt;
+  if (left <= 0) finish();
+}
+
+(async function loop() {
+  try {
+    const d = await (await fetch('/data')).json();
+    problem = d.cells.some(c => c.status !== 'ok') ? 'A sensor is not working.' : d.age > 2 ? 'No data from the board.' : '';
+    onBoard = d.on_board && !problem;
+    step(d, performance.now());
+  } catch { problem = 'The server is not running.'; onBoard = false; step({}, performance.now()); }
+  const busy = state === 'ready' || state === 'running' || state === 'paused';
+  $('left').textContent = busy ? Math.ceil(state === 'ready' ? ready : left) : '';
+  if (!busy && state !== 'done') $('said').textContent = problem || (onBoard ? 'Ready.' : 'Step on the board.');
+  $('start').disabled = busy || !onBoard; $('start').textContent = state === 'done' ? 'Again' : 'Start';
+  setTimeout(loop, 80);
+})();
+$('start').onclick = start;
+
+// used by the patient screen (/patient), which shows this page inside it
+window.prepare = difficulty => { level = difficulty; };
+window.startExercise = start;
+window.stopExercise = () => { state = 'idle'; };
+window.liveState = () => ({
+  phase: state, left: Math.max(0, state === 'ready' ? ready : left), score: coach ? coach.cues : 0 });
+</script>
+</body>
+</html>

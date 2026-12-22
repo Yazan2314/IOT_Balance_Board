@@ -1,0 +1,57 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/lexend"; /* in the build, so it works without internet */
+
+/* The look of the app: a bubble level. Change a colour here and it changes everywhere. */
+@theme {
+  --color-level: #dce78a;      /* the liquid: big calm surfaces */
+  --color-level-deep: #cbd86c; /* the same liquid, a little darker */
+  --color-bubble: #f6f9dc;     /* the bubble */
+  --color-pine: #0f4a3c;       /* the one main colour: buttons and "look here" */
+  --color-pine-deep: #0a372c;
+  --color-ink: #0c2b24;        /* text */
+  --color-soft: #48605a;       /* less important text */
+  --color-quiet: #eef2e3;      /* the open result */
+  --color-alert: #b3361f;      /* only for a broken sensor or no connection */
+  --font-sans: "Lexend Variable", "Segoe UI", sans-serif;
+}
+
+/* The shadcn parts (list, window) use these names. They get our colours, not the default grey look. */
+:root {
+  --background: #fff;
+  --foreground: var(--color-ink);
+  --popover: #fff;
+  --popover-foreground: var(--color-ink);
+  --primary: var(--color-pine);
+  --primary-foreground: #fff;
+  --accent: var(--color-level);
+  --accent-foreground: var(--color-ink);
+  --muted: var(--color-quiet);
+  --muted-foreground: var(--color-soft);
+  --border: var(--color-ink);
+  --input: var(--color-ink);
+  --ring: var(--color-ink);
+  --radius: 0.75rem;
+}
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+body { background: #fff; color: var(--color-ink); font-family: var(--font-sans); line-height: 1.4; }
+:focus-visible { outline: 4px solid var(--color-ink); outline-offset: 3px; }
+button:not(:disabled), summary { cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+@media print { @page { margin: 14mm; } body { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
