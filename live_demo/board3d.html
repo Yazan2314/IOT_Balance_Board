@@ -30,7 +30,7 @@
 <div id="view"></div>
 <div class="hud">
   <h1>Physio-Board — 3D view</h1>
-  <div><span class="big" id="total">—</span> <span style="color:var(--muted)">kg</span></div>
+  <div><span class="big" id="total">—</span> <span style="color:var(--muted)">sensor counts (not kg)</span></div>
   <div class="row"><span>Left <b id="lp">—</b></span><span>Right <b id="rp">—</b></span><span>Front <b id="fp">—</b></span><span>Back <b id="bp">—</b></span></div>
   <div class="row"><span>Sway speed <b id="sp">—</b> mm/s</span><span id="src"></span></div>
   <div class="alert" id="alert"></div>
@@ -211,7 +211,7 @@ async function poll() {
     const d = await (await fetch('/data')).json();
     if (d.cfg.width_mm !== W || d.cfg.length_mm !== L) { W = d.cfg.width_mm; L = d.cfg.length_mm; build(); }
     $('src').textContent = d.fake ? 'FAKE data' : (d.age < 2 ? 'live from ESP32' : 'no data: ' + d.link.status);
-    $('total').textContent = d.total == null ? '—' : d.total.toFixed(1);
+    $('total').textContent = d.total == null ? '—' : (d.total / 1000).toFixed(0) + 'k';
     const lp = d.left_pct, fp = d.front_pct;
     $('lp').textContent = lp == null ? '—' : lp.toFixed(0) + '%'; $('rp').textContent = lp == null ? '—' : (100 - lp).toFixed(0) + '%';
     $('fp').textContent = fp == null ? '—' : fp.toFixed(0) + '%'; $('bp').textContent = fp == null ? '—' : (100 - fp).toFixed(0) + '%';
@@ -223,7 +223,7 @@ async function poll() {
     else tilt = { x: 0, z: 0 };
     const tot = d.total && d.total > 0 ? d.total : 1;
     parts.glow.forEach((r, i) => {
-      const share = d.on_board && d.kg[i] != null ? Math.max(0, d.kg[i] / tot) : 0;
+      const share = d.on_board && d.load[i] != null ? Math.max(0, d.load[i] / tot) : 0;
       r.material.opacity = 0.12 + share * 2.2; r.scale.setScalar(0.8 + share * 1.6);
       r.material.color.set(d.cells[i].status === 'ok' ? 0x3fd3a2 : 0xff6b6b);
     });

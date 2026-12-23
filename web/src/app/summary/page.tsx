@@ -1,5 +1,6 @@
+import { Suspense } from "react";
 import { SummaryPage } from "@/components/summary/summary-page";
 
 export default function Page() {
-  return <SummaryPage />;
+  return <Suspense><SummaryPage /></Suspense>;
 }

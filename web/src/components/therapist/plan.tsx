@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { FIELD, SOLID, Told } from "./told";
+import { FIELD, SOLID, Told } from "../shared/told";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAction } from "@/hooks/use-action";
 import { post, type GoalKind, type Patient, type Summary } from "@/lib/api";

@@ -8,7 +8,7 @@ const dev = process.env.NODE_ENV === "development";
 const nextConfig: NextConfig = {
   basePath: "/app",
   ...(dev
-    ? { rewrites: async () => ["/api/:path*", "/data"].map((source) => ({ source, destination: PYTHON + source, basePath: false as const })) }
+    ? { rewrites: async () => ["/api/:path*", "/data", "/size", "/tare", "/test/:path*", "/app/live-data", "/lexend.woff2"].map((source) => ({ source, destination: PYTHON + source, basePath: false as const })) }
     : { output: "export" as const }),
   turbopack: { rules: { "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" } } },
 };

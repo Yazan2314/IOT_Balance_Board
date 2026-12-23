@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { GoBack } from "../shared/go-back";
 import { BodyFigure } from "../therapist/body-figure";
-import { LINE, SOLID } from "../therapist/told";
+import { LINE, SOLID } from "../shared/told";
 import { get, type Saved, type Summary } from "@/lib/api";
 import { dayText, KINDS, levelText, rawNumbers, savedSentence } from "@/lib/levels";
 import { results } from "@/lib/results";
@@ -12,17 +14,19 @@ const raw = (s: Saved) => rawNumbers(s.kind, s.metrics).map(([name, value]) => `
 
 /** /app/summary?patient=ID&date=2026-12-22 : the results until this day, and everything done on this day. For paper, PDF or text. */
 export function SummaryPage() {
-  const [page, setPage] = useState<{ d: Summary; day: string } | null>(null);
+  const [page, setPage] = useState<Summary | null>(null);
   const [error, setError] = useState(""), [told, setTold] = useState("");
+  const q = useSearchParams(), id = q.get("patient") ?? "", day = q.get("date") ?? "";
+  const back = <GoBack to={id ? "/therapist/patient?id=" + encodeURIComponent(id) : "/therapist/patients"} />;
   useEffect(() => {
-    const q = new URLSearchParams(window.location.search), day = q.get("date") ?? "";
-    get<Summary>(`/api/patient?${new URLSearchParams({ id: q.get("patient") ?? "", date: day })}`)
-      .then((d) => { setPage({ d, day }); document.title = `Session summary ${day}`; })
+    if (!id || !day) return;
+    get<Summary>(`/api/patient?${new URLSearchParams({ id, date: day })}`)
+      .then((d) => { setPage(d); document.title = `Session summary ${day}`; })
       .catch((e) => setError(e instanceof TypeError ? "No connection. Start the server, then open the summary again." : e.message));
-  }, []);
-  if (!page) return <main className="p-10 text-3xl font-semibold" role="status">{error || "Loading the summary"}</main>;
+  }, [id, day]);
+  if (!page) return <main className="mx-auto grid max-w-4xl gap-8 px-5 py-6">{back}<p className="text-3xl font-semibold" role="status">{error || (id && day ? "Loading the summary" : "This summary was not found. Go back and open it from the exercises of a patient.")}</p></main>;
 
-  const { d, day } = page, list = d.sessions.filter((s) => s.time.startsWith(day)), g = d.patient.goal;
+  const d = page, list = d.sessions.filter((s) => s.time.startsWith(day)), g = d.patient.goal;
   const goal = g ? `Goal: ${g.target} ${EACH[g.kind]}${g.note ? `. ${g.note}` : ""}` : "No goal yet";
   const cards = results(d), sides = cards.find((r) => r.id === "sides")!;
   const copy = async () => {
@@ -34,6 +38,7 @@ export function SummaryPage() {
   return (
     <main className="mx-auto max-w-4xl px-5 pb-16 text-lg print:max-w-none print:p-0 print:text-[10.5pt]">
       <div className="flex flex-wrap items-center gap-4 py-6 print:hidden">
+        {back}
         <button className={SOLID} onClick={() => window.print()}>Print or save as PDF</button>
         <button className={LINE} onClick={copy}>Copy as text</button><span role="status">{told}</span>
       </div>

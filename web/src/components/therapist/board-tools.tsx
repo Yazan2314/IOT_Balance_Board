@@ -1,11 +1,11 @@
 "use client";
 import { useState } from "react";
-import { LINE, SOLID, Told } from "./told";
+import { LINE, SOLID, Told } from "../shared/told";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useAction } from "@/hooks/use-action";
 import { get, type ServerState } from "@/lib/api";
 
-/** Set zero, where to stand, and where the results are saved. */
+/** Set zero, and where the results are saved. */
 export function BoardTools({ server }: { server: ServerState }) {
   const [open, setOpen] = useState(false);
   const { run, told } = useAction();
@@ -23,9 +23,6 @@ export function BoardTools({ server }: { server: ServerState }) {
             <button onClick={() => { setOpen(false); run(() => get("/tare"), "Zero is set"); }} className={SOLID + " w-fit"}>It is empty, set zero</button>
           </DialogContent>
         </Dialog>
-        <a href="/stand" target="_blank" className={LINE}>Where to stand</a>
-        <a href="/" target="_blank" className={LINE}>Live numbers</a>
-        <a href="/cloud-history" target="_blank" className={LINE}>Cloud history</a>
         <Told told={told} />
       </div>
     </>

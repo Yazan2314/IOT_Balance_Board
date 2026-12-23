@@ -5,7 +5,7 @@ Run:   python server.py          (real board on COM3)
        python server.py --fake   (no board: simulated person. Nothing is saved, nothing goes to the cloud)
        --port 8770               (another port than 8765)
 
-Screens: /therapist and /patient (open them in two windows), /report, /cloud-history
+Start at / : the main menu of the web app (folder web). The old and technical pages are in OLD_PAGES.
 """
 import json, math, random, re, sys, threading, time
 from collections import deque
@@ -72,6 +72,28 @@ def cloud_sync():
 
 def cloud_send():
     threading.Thread(target=db.sync, daemon=True).start()
+
+
+pull = {"thread": None, "done": 0.0}
+
+
+def cloud_pull(wait=8, new=False):
+    """Bring what the other PCs saved, with the same sync as at the start. The list of patients asks for it.
+    Without internet we wait only a few seconds, then the app goes on with the copy on this PC.
+    new=True: also when we did it a moment ago."""
+    def work():
+        db.sync(pull=True)
+        if not db.cloud_error:
+            pull["done"] = time.time()
+    if not db.cloud:
+        return "off"
+    if not new and time.time() - pull["done"] < 5:                      # just done: do not read everything again
+        return "saved"
+    if not (pull["thread"] and pull["thread"].is_alive()):  # never two at the same time
+        pull["thread"] = threading.Thread(target=work, daemon=True)
+        pull["thread"].start()
+    pull["thread"].join(wait)
+    return "Firebase does not answer." if pull["thread"].is_alive() else db.cloud_error or "saved"
 
 
 # ---------- the two screens ----------
@@ -344,16 +366,41 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(body if isinstance(body, bytes) else json.dumps(body).encode())
+        if self.command != "HEAD":
+            self.wfile.write(body if isinstance(body, bytes) else json.dumps(body).encode())
 
     def send_app(self, path):
         """One built file of the new web app. /app/patient -> web/out/patient.html"""
         file = (APP / (path or "index.html")).resolve()
         if not file.suffix:
             file = file.with_suffix(".html")
+        part = file.stem.split(".")
+        if part[0] == "__next" and len(part) > 2 and not file.exists():   # built on Windows: a.b.c.txt is saved as a.b/c.txt
+            file = file.with_name(".".join(part[:2])).joinpath(*part[2:-1], part[-1] + ".txt")
         if not file.is_file() or APP not in file.parents:          # never a file outside of web/out
             return self.send_error(404, "Not found. Was the app built? See README")
         self.send(file.read_bytes(), APP_TYPES.get(file.suffix, "application/octet-stream"))
+
+    def send_old(self, name):
+        """An old or technical page. The line on top says that it is not a part of the app.
+        We add it here and not in the files, because the ESP32 uses some of the same files."""
+        line = ('<div style="height:40px"><p style="position:absolute;top:0;right:0;z-index:9999;margin:0;padding:10px 16px;background:#0c2b24;'
+                'color:#fff;font:16px/20px sans-serif">Old technical page. <a href="/app" style="color:#dce78a">Go to the main menu</a></p></div>')
+        page = (HERE / name).read_text(encoding="utf-8").replace('href="/"', 'href="/app/live-data"')     # their link to the live numbers
+        self.send(re.sub(r"<body[^>]*>", lambda m: m.group() + line, page, count=1).encode(), "text/html; charset=utf-8")
+
+    def move(self, to):
+        """The browser goes to another address."""
+        self.send_response(302)
+        self.send_header("Location", to)
+        self.end_headers()
+
+    def do_HEAD(self):
+        """The app asks if a page exists, without its text. Only for /app: HEAD must never start a test or set zero."""
+        if self.path.startswith("/app"):
+            self.do_GET()
+        else:
+            self.send_error(405)
 
     def do_POST(self):
         # Only our own pages can send JSON, so another website cannot change the results.
@@ -370,8 +417,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
-        if u.path in PAGES:
-            self.send((HERE / PAGES[u.path]).read_bytes(), "text/html; charset=utf-8")
+        if u.path in MOVED:
+            self.move(MOVED[u.path] + ("?" + u.query if u.query else ""))
+        elif u.path in OLD_PAGES:
+            self.send_old(OLD_PAGES[u.path])
+        elif u.path == "/app/live-data":              # live numbers of the board. It must be before /app/
+            self.send((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+        elif u.path == "/lexend.woff2":               # the font of the app, for the live numbers page
+            self.send((HERE / "lexend.woff2").read_bytes(), "font/woff2")
         elif u.path == "/app" or u.path.startswith("/app/"):       # the new web app (folder web, after `npm run build`)
             self.send_app(unquote(u.path[5:]))
         elif u.path in ("/cues.js", "/common.js", "/words.js"):
@@ -385,6 +438,9 @@ class Handler(BaseHTTPRequestHandler):
                        "live": screen["live"], "screen_open": time.time() - screen["seen"] < 4, "fake": FAKE,
                        "cloud": "off" if not db.cloud else db.cloud_error or
                                 ("waiting" if db.data["dirty"] else "saved")})
+        elif u.path == "/api/patients":               # the list of patients, first brought from Firebase
+            cloud = cloud_pull()
+            self.send({"patients": [{"id": p["id"], "name": p["name"]} for p in db.patients()], "cloud": cloud, "fake": FAKE})
         elif u.path == "/api/patient":                # ?id=  one patient. &date=2026-12-22: until this day (report)
             try:
                 self.send(db.summary(q.get("id", ""), date.fromisoformat(q["date"]) if "date" in q else None))
@@ -424,8 +480,6 @@ class Handler(BaseHTTPRequestHandler):
             save_cfg()
             cop_hist.clear()
             self.send({"ok": True})
-        elif u.path == "/check":                      # balance check: eyes open + closed (main feature)
-            self.send((HERE / "check.html").read_bytes(), "text/html; charset=utf-8")
         elif u.path == "/tare":                       # set zero: the board must be empty
             busy = test["state"] in ("ready", "running")
             if not busy:
@@ -433,10 +487,6 @@ class Handler(BaseHTTPRequestHandler):
                     c["zero"] = c["raw"]
                 cop_hist.clear()
             self.send({"error": "Wait until the test is finished." if busy else ""})
-        elif u.path == "/test":                       # 30-second balance test (short version)
-            self.send((HERE / "test.html").read_bytes(), "text/html; charset=utf-8")
-        elif u.path == "/cloud-history":
-            self.send((HERE / "cloud_history.html").read_bytes(), "text/html; charset=utf-8")
         elif u.path == "/test/start":
             self.send({"error": test_start()})
         elif u.path == "/test/stop":
@@ -446,22 +496,18 @@ class Handler(BaseHTTPRequestHandler):
             self.send({"error": ""})
         elif u.path == "/test/status":
             self.send(test_status())
-        elif u.path == "/game":
-            self.send((HERE / "game.html").read_bytes(), "text/html; charset=utf-8")
-        elif u.path == "/stand":
-            self.send((HERE / "stand.html").read_bytes(), "text/html; charset=utf-8")
-        elif u.path == "/game3d":
-            self.send((HERE / "game3d.html").read_bytes(), "text/html; charset=utf-8")
-        elif u.path == "/3d":
-            self.send((HERE / "board3d.html").read_bytes(), "text/html; charset=utf-8")
         else:
-            self.send((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+            self.send_error(404)
 
 
 APP = (HERE.parent / "web" / "out").resolve()
 APP_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
              ".txt": "text/plain; charset=utf-8", ".json": "application/json", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".ico": "image/x-icon"}
-PAGES = {"/therapist": "therapist.html", "/patient": "patient.html", "/voice": "voice.html", "/report": "report.html"}
+# The app has its own page for these: only one therapist and one patient workflow.
+MOVED = {"/": "/app", "/therapist": "/app/therapist", "/patient": "/app/patient", "/report": "/app/summary"}
+# Not in the menus of the app, but still useful for the team.
+OLD_PAGES = {"/voice": "voice.html", "/check": "check.html", "/test": "test.html", "/game": "game.html", "/game3d": "game3d.html",
+             "/3d": "board3d.html", "/stand": "stand.html", "/cloud-history": "cloud_history.html"}
 
 
 def do_api(path, d):
@@ -476,7 +522,8 @@ def do_api(path, d):
         screen["command"] = {"id": screen["command"]["id"] + 1, "page": d["page"], "action": d["action"]}
         return {}
     if path == "/api/patient/add":
-        out = {"id": db.add_patient(d["name"])["id"]}
+        cloud_pull(new=True)                          # first look if another PC already has this name
+        out = {"id": db.add_patient(d["name"], d.get("select", True))["id"]}
     elif path == "/api/patient/select":
         db.select(d["id"])
         return {}
@@ -499,7 +546,6 @@ def do_api(path, d):
 threading.Thread(target=fake_reader if FAKE else reader, daemon=True).start()
 if db.cloud:
     threading.Thread(target=cloud_sync, daemon=True).start()
-print(f"Therapist: http://localhost:{PORT}/app/therapist   Patient: http://localhost:{PORT}/app/patient")
-print(f"Old pages: http://localhost:{PORT}/therapist and /patient")
-print(f"Live numbers: http://localhost:{PORT}" + ("   (FAKE data)" if FAKE else ""))
+print(f"Open http://localhost:{PORT}" + ("   (FAKE data)" if FAKE else ""))
+ThreadingHTTPServer.request_queue_size = 64      # a page asks for many files at once; with the usual 5 some could get lost
 ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

@@ -41,9 +41,12 @@ export type Summary = { patient: Patient; weeks: Week[]; goal: Goal | null; sess
 export type Phase = "ready" | "running" | "paused" | "done" | "stopped";
 /** What the patient screen tells the therapist screen */
 export type Live = { page: Kind | "home"; locked: boolean; phase: Phase | "waiting" | "home"; left: number; score: number };
+export type PatientName = { id: string; name: string };
+/** GET /api/patients : the newest list from Firebase. cloud = off, saved, or the text of an error */
+export type Roster = { patients: PatientName[]; cloud: string; fake: boolean };
 /** GET /api/state */
 export type ServerState = {
-  patients: { id: string; name: string }[];
+  patients: PatientName[];
   active: string;
   live: Partial<Live>;
   screen_open: boolean;

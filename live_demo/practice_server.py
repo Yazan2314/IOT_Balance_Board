@@ -447,8 +447,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send((HERE / "game3d.html").read_bytes(), "text/html; charset=utf-8")
         elif u.path == "/3d":
             self.send((HERE / "board3d.html").read_bytes(), "text/html; charset=utf-8")
-        else:
-            self.send((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+        else:                                         # live numbers. Go Back belongs to the main app; here: links to the old tools
+            tools = " ".join(f'<a class="back" href="{p}">{p[1:]}</a>' for p in ("/check", "/test", "/game", "/cloud-history"))
+            page = (HERE / "index.html").read_text(encoding="utf-8")
+            self.send(re.sub(r'<a class="back".*?</a>', tools, page, count=1).encode(), "text/html; charset=utf-8")
 
 
 def make_server(port=8765):

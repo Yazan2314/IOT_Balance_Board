@@ -144,7 +144,8 @@ class Store:
                 raise ValueError("Unknown patient.")
             return self.data["patients"][i]
 
-    def add_patient(self, name):
+    def add_patient(self, name, select=True):
+        """select=False: the patient who is exercising now stays the active one."""
         name = " ".join(str(name).split())[:60]
         with self.lock:
             if not name:
@@ -154,7 +155,8 @@ class Store:
             p = {"id": uuid.uuid4().hex[:12], "name": name, "goal": None,
                  "difficulty": json.loads(json.dumps(DEFAULTS))}
             self.data["patients"][p["id"]] = p
-            self.data["active"] = p["id"]
+            if select:
+                self.data["active"] = p["id"]
             self._save(p)
             return p
 

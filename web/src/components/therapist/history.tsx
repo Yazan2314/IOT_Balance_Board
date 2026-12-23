@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { Fold } from "./result-row";
-import { FIELD, LINE, Told } from "./told";
+import { FIELD, LINE, Told } from "../shared/told";
 import { useAction } from "@/hooks/use-action";
 import { post, type Saved, type Summary } from "@/lib/api";
 import { dayText, KINDS, levelText, rawNumbers, savedSentence } from "@/lib/levels";
@@ -17,7 +18,7 @@ export function History({ summary }: { summary: Summary }) {
         <section key={day} className="mb-12 gap-10 lg:grid lg:grid-cols-[17rem_1fr]">
           <div className="mb-5 lg:sticky lg:top-6 lg:h-fit">
             <h3 className="mb-3 text-2xl leading-tight font-semibold">{dayText(day)}</h3>
-            <a href={`/app/summary?patient=${summary.patient.id}&date=${day}`} target="_blank" className={LINE}>Open the summary</a>
+            <Link href={`/summary?patient=${summary.patient.id}&date=${day}`} className={LINE}>Open the summary</Link>
           </div>
           <ul className="grid gap-8">{summary.sessions.filter((s) => s.time.startsWith(day)).reverse().map((s) => <Item key={s.id} saved={s} />)}</ul>
         </section>

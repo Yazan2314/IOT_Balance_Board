@@ -11,7 +11,7 @@ Key features include real-time CoP tracking, offline data logging with automatic
 - ESP32: source code for the esp side (firmware).
 - Documentation: wiring diagram + basic operating instructions
 - Unit Tests: tests for individual hardware components (input / output devices)
-- live_demo: Python server (reads the board, saves the results) and the old pages.
+- live_demo: Python server (reads the board, saves the results), the Live Data page and the old technical pages.
 - web: the web app (Next.js, React, TypeScript). The Python server shows the built files.
 - tests: tests of the Python part and of the old pages.
 - Parameters: contains description of parameters and settings that can be modified IN YOUR CODE
@@ -49,19 +49,32 @@ cd ..
 **Every time** (no internet needed):
 1. Real board: upload `ESP32/cell_test/cell_test.ino` once, connect the USB cable, and keep **the board empty**.
 2. Run `python live_demo/server.py`. Without a board: `python live_demo/server.py --fake` (simulated person, nothing is saved).
-3. Open http://localhost:8765/app/therapist and press "Open the patient screen". Put that window on the second monitor.
-4. Press "Begin" on the patient screen (this also turns on the voice). Then start an exercise from either screen.
+3. Open http://localhost:8765. This is the main menu:
+   - **Patient Screen**: choose or add a patient, choose an exercise, do it, see the result. The result is saved to this patient.
+   - **Therapist Screen**: *Live Data* (what the board measures now) and *Patient List* (results, plan, goal, notes and summary of each patient).
+4. Two monitors: open a patient in the Patient List and press "Open the patient screen". Put that window on the second monitor.
+   If it shows "Begin", press it once: this turns on the voice.
 
 After `git pull`, or after a change in `web/`, run `npm install` and `npm run build` in `web/` again.
 
-| Address | What |
-|---|---|
-| `/app/therapist` | therapist: patients, live session, 5 results, plan, notes, summary |
-| `/app/patient` | patient: big bubble, three exercises, result |
-| `/therapist`, `/patient` | the old pages, they still work |
-| `/` | live numbers of the 4 sensors |
+| Address | Page | Go Back opens |
+|---|---|---|
+| `/` (opens `/app`) | Main Menu | |
+| `/app/patient` | Patient Screen: choose or add a patient | Main Menu |
+| `/app/patient/exercises` | the three exercises, the live movement, the result | the patients (from an exercise or a result: the three exercises) |
+| `/app/therapist` | Therapist Screen: Live Data, Patient List | Main Menu |
+| `/app/live-data` | live numbers of the 4 sensors | Therapist Screen |
+| `/app/therapist/patients` | Patient List | Therapist Screen |
+| `/app/therapist/patient?id=ID` | "{name}'s Data": 5 results, plan, goal, exercises, notes | Patient List |
+| `/app/summary?patient=ID&date=DAY` | summary of one day, to print or copy | the data of this patient |
 
-**Change the app:** run the server with `--fake`, then `npm run dev` in `web/`, and open http://localhost:3000/app/therapist.
+Old addresses: `/therapist`, `/patient` and `/report` open the new pages. `/voice`, `/check`, `/test`, `/game`, `/game3d`, `/3d`, `/stand` and
+`/cloud-history` are old technical pages. They still work, but they are not in the menus.
+
+**The same patients on every PC:** the list of patients is read from Firebase each time it is opened. Every PC with the key of the same Firebase
+project sees the same patients and results. Without internet the app shows the patients saved on this PC and says so.
+
+**Change the app:** run the server with `--fake`, then `npm run dev` in `web/`, and open http://localhost:3000/app.
 Where things are: `web/src/app` (addresses), `web/src/components` (screens), `web/src/lib` (words, limits, exercises, server API),
 `web/src/hooks` (live board, patient, session). Colours and font: `web/src/app/globals.css`.
 

@@ -1,13 +1,14 @@
 "use client";
 import { useRef } from "react";
 import { motion, useAnimationFrame, useReducedMotion } from "framer-motion";
+import { GoBack } from "../shared/go-back";
 import { SHAPE, type Circles } from "@/lib/exercises/circles";
 import type { View } from "@/lib/session";
 
 const W = 500, H = W * SHAPE; // half of the board in the picture
 
 /** The circles game. The ring you see is exactly the area that counts. */
-export function CirclesView({ game, view, title, onStop }: { game: Circles; view: View; title: string; onStop: () => void }) {
+export function CirclesView({ game, view, title, name, onStop }: { game: Circles; view: View; title: string; name?: string; onStop: () => void }) {
   const bubble = useRef<SVGGElement>(null), ring = useRef<SVGGElement>(null), hold = useRef<SVGCircleElement>(null);
   const calm = useReducedMotion(), R = game.level.size * W, round = 2 * Math.PI * R;
 
@@ -22,9 +23,13 @@ export function CirclesView({ game, view, title, onStop }: { game: Circles; view
 
   const paused = view.phase === "paused";
   return (
-    <main className="flex min-h-dvh flex-col justify-between gap-6 bg-level px-[4vw] py-[4dvh]">
-      <h1 role="status" className="text-[clamp(2.25rem,6vw,5rem)] leading-[1.02] font-semibold tracking-[-.035em] text-balance">{title}</h1>
-      <svg viewBox={`${-W - 8} ${-H - 8} ${2 * W + 16} ${2 * H + 16}`} className="mx-auto max-h-[60dvh] w-full" role="img" aria-label="The board from above, with the ring and your bubble">
+    <main className="flex h-dvh min-h-[34rem] flex-col gap-4 bg-level px-5 py-4 md:gap-6 md:px-10 md:py-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+        <GoBack onClick={onStop} className="hover:bg-level-deep" />
+        <h1 role="status" className="order-last w-full text-[clamp(2.25rem,6vw,5rem)] leading-[1.02] font-semibold tracking-[-.035em] text-balance lg:order-none lg:w-auto lg:text-[clamp(2.5rem,4.2vw,5rem)]">{title}</h1>
+        <p className="max-w-[45vw] truncate text-2xl font-semibold lg:max-w-[18vw]" dir="auto">{name}</p>
+      </div>
+      <svg viewBox={`${-W - 8} ${-H - 8} ${2 * W + 16} ${2 * H + 16}`} className="min-h-0 w-full flex-1" role="img" aria-label="The board from above, with the ring and your bubble">
         <rect x={-W} y={-H} width={2 * W} height={2 * H} rx="36" className="fill-level-deep" />
         <g opacity={paused ? 0.25 : 1}>
           <g ref={ring} visibility="hidden">

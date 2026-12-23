@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { post, type Kind, type Live, type ScreenAnswer, type Summary } from "@/lib/api";
 import { HOME, Session, type View } from "@/lib/session";
 import { beQuiet, speak } from "@/lib/speech";
@@ -13,6 +13,7 @@ export function useSession(on: boolean, locked: boolean, summary: Summary | null
 
   const start = (kind: Kind) => { if (summary) session.open(kind, summary.patient); };
   const stop = () => { beQuiet(); return session.close(); };
+  useEffect(() => () => { beQuiet(); session.close(); }, [session]); // leaving the page also stops the exercise
 
   usePoll(() => session.step(on), 80);
   usePoll(async () => {
