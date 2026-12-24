@@ -39,9 +39,11 @@ export type Saved = { id: string; kind: Kind; time: string; metrics: Metrics; di
 export type Summary = { patient: Patient; weeks: Week[]; goal: Goal | null; sessions: Saved[] }; // the last week is this week
 
 export type Phase = "ready" | "running" | "paused" | "done" | "stopped";
-/** What the patient screen tells the therapist screen */
-export type Live = { page: Kind | "home"; locked: boolean; phase: Phase | "waiting" | "home"; left: number; score: number };
-export type PatientName = { id: string; name: string };
+/** What the patient screen tells the therapist screen. page = the open exercise. locked = somebody must press Begin first.
+ *  result and stopped = it is over, but still on the screen */
+export type Live = { page: Kind | "home"; locked: boolean; phase: Phase | "waiting" | "home" | "result"; left: number; score: number };
+/** last = day of the last exercise ("" = none), week = exercises in this week. Only in the list of patients */
+export type PatientName = { id: string; name: string; last?: string; week?: number };
 /** GET /api/patients : the newest list from Firebase. cloud = off, saved, or the text of an error */
 export type Roster = { patients: PatientName[]; cloud: string; fake: boolean };
 /** GET /api/state */
@@ -53,10 +55,21 @@ export type ServerState = {
   fake: boolean;
   cloud: string; // off, saved, waiting, or the text of an error
 };
-/** POST /api/patient-screen */
-export type ScreenAnswer = { command: { id: number; page: Kind | "home"; action: "start" | "stop" }; active: string };
+/** POST /api/patient-screen. other = another patient screen was used later, this one must be quiet */
+export type ScreenAnswer = { command: { id: number; page: Kind | "home"; action: "start" | "stop" }; active: string; other: boolean };
 /** GET /data : the newest measurement. cop = the centre of the weight in mm, right and front are + */
 export type BoardData = { cells: { status: string }[]; on_board: boolean; cop: [number, number] | null; age: number; fake: boolean };
+/** All numbers of GET /data, for the Live Data page. The loads are raw sensor counts, not kg */
+export type LiveData = Omit<BoardData, "cells"> & {
+  cells: { raw: number | null; zero: number | null; status: string }[]; // status = ok, NO SIGNAL, FULL SCALE or waiting
+  load: (number | null)[]; // front left, front right, back left, back right
+  total: number | null;
+  left_pct: number | null; // the part of the load on the two left sensors
+  front_pct: number | null;
+  sway: { speed_mm_s: number; path_mm: number; area_mm2: number; trail: [number, number][] } | null; // the last 10 seconds
+  cfg: { width_mm: number; length_mm: number }; // the distance between the sensors
+  link: { status: string }; // the technical state of the USB cable
+};
 /** GET /test/status : the server records the standing test itself */
 export type TestStatus = { state: Phase | "idle"; reason: string; left: number };
 

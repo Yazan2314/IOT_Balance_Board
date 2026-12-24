@@ -1,12 +1,11 @@
-import type { Metadata } from "next";
+import { FakeTag } from "@/components/shared/fake-tag";
+import { OneClick } from "@/components/shared/one-click";
 import "./globals.css";
-
-export const metadata: Metadata = { title: "Balance Board" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>{children}<FakeTag /><OneClick /></body>
     </html>
   );
 }

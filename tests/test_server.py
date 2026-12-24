@@ -37,21 +37,35 @@ class Addresses(unittest.TestCase):
             self.assertEqual(ask("GET", old)[:2], (302, new))
 
     def test_technical_pages_say_that_they_are_old(self):
-        for path in ("/voice", "/check", "/test", "/game", "/game3d", "/3d", "/stand", "/cloud-history"):
+        for path in ("/live", "/voice", "/check", "/test", "/game", "/game3d", "/3d", "/stand", "/cloud-history"):
             status, _, page = ask("GET", path)
             self.assertEqual(status, 200)
             self.assertIn("Old technical page", page)
             self.assertNotIn('href="/"', page)           # "live numbers" on these pages opens Live Data
 
-    def test_live_data_has_no_kg(self):
-        page = ask("GET", "/app/live-data")[2]
-        self.assertIn("sensor counts (not kg)", page)
-        self.assertNotIn("kg total", page)
-        self.assertIn('href="/app/therapist"', page)      # Go Back
+    def test_the_list_of_patients_shows_the_last_exercise(self):
+        patients = json.loads(ask("GET", "/api/patients")[2])["patients"]
+        one = next(p for p in patients if p["name"] == "Example 1")
+        self.assertGreater(one["week"], 0)
+        self.assertRegex(one["last"], r"^\d{4}-\d\d-\d\d$")
 
     def test_head_never_starts_something(self):
         self.assertEqual(ask("HEAD", "/test/start")[0], 405)
         self.assertEqual(json.loads(ask("GET", "/test/status")[2])["state"], "idle")
+
+    def test_two_patient_screens(self):
+        """Only the one that was used last counts, so an exercise is never done and saved twice."""
+        def screen(used, page):
+            return json.loads(ask("POST", "/api/patient-screen", {"used": used, "live": {"page": page}})[2])["other"]
+        self.assertFalse(screen(1, "test"))
+        self.assertFalse(screen(2, "game"))              # opened later
+        self.assertTrue(screen(1, "test"))               # the first one must be quiet
+        self.assertEqual(json.loads(ask("GET", "/api/state")[2])["live"]["page"], "game")
+        self.assertFalse(screen(3, "voice"))             # somebody chose an exercise on the first one
+
+    def test_a_second_server_does_not_start(self):
+        done = subprocess.run([sys.executable, str(SERVER), "--fake", "--port", str(PORT)], capture_output=True, text=True, timeout=10)
+        self.assertIn("already running", done.stdout)
 
     def test_a_new_patient_of_the_therapist_does_not_become_active(self):
         before = json.loads(ask("GET", "/api/state")[2])["active"]

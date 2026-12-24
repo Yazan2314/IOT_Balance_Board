@@ -1,7 +1,8 @@
 // Names, choices and units of the three exercises. The server checks the same choices (store.py, CHOICES).
-import type { Kind, Level, Metrics } from "./api";
+import type { Kind, Level, Metrics, Summary } from "./api";
 
 export const KINDS: Record<Kind, string> = { test: "Standing test", game: "Circles game", voice: "Voice balance" };
+export const ORDER = Object.keys(KINDS) as Kind[]; // the usual order of one visit
 export const HOW: Record<Kind, string> = { test: "Stand still for 30 seconds", game: "Move the dot with your weight", voice: "Listen, without looking at the screen" };
 
 type Choice = { key: string; name: string; options: [value: number, text: string, more: string][] };
@@ -25,7 +26,8 @@ export function levelText(kind: Kind, level: Level | null) {
 }
 
 const METRICS: Record<Kind, [key: string, name: string, unit: string][]> = {
-  test: [["steadiness", "Steadiness score", " out of 100"], ["speed_mm_s", "Sway speed", " mm/s"], ["area_mm2", "Sway area", " mm²"], ["left_leg", "Weight on the left leg", "%"]],
+  test: [["steadiness", "Steadiness score", " out of 100"], ["speed_mm_s", "Sway speed", " mm/s"], ["area_mm2", "Sway area", " mm²"],
+    ["left_leg", "Weight on the left leg", "%"]],
   game: [["circles", "Circles reached", ""], ["missed", "Circles missed", ""], ["reach_left", "Reach left", " mm"], ["reach_right", "Reach right", " mm"],
     ["reach_front", "Reach front", " mm"], ["reach_back", "Reach back", " mm"], ["straight", "Straight movement", "%"]],
   voice: [["in_zone", "Time in the zone", "%"], ["cues", "Voice cues", ""], ["longest_s", "Longest steady time", " s"]],
@@ -42,6 +44,13 @@ export function savedSentence(kind: Kind, m: Metrics) {
   return `${Math.round(m.in_zone ?? 0)}% of the time in the zone, ${m.cues} voice ${m.cues === 1 ? "cue" : "cues"}.`;
 }
 
+/** The day before n days, like "2026-12-22". n = 0 is today */
+export const dayAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString("sv"); }; // "sv" writes year-month-day
+/** The exercises that this patient did today */
+export const doneToday = (d: Summary | null) => d?.sessions.filter((s) => s.time.startsWith(dayAgo(0))).map((s) => s.kind) ?? [];
+/** "today", "yesterday" or "22 December" */
+export const dayShort = (day: string) => (day === dayAgo(0) ? "today" : day === dayAgo(1) ? "yesterday"
+  : new Date(day + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "long" }));
 /** "2026-12-22" becomes "Tuesday 22 December 2026" */
 export const dayText = (day: string) =>
   new Date(day + "T12:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).replace(",", "");

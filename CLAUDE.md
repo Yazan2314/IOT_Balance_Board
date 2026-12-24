@@ -1,63 +1,89 @@
 # Physio-Board (IoT lab 236332/236333, Group 1) — notes for Claude
 
-Read this first. It is the current state of the project (updated 2026-12-23).
+Read this first. It is the current state of the project (updated 2026-12-24).
 Team: Yaman Dahly, Yazan Magamsih, Noar Sgier. Technion students, basic English:
 give short, simple answers, explain every code change before making it, keep code
 minimal and commented so every team member can explain it at the demo.
 
-## START HERE: state on 2026-12-23 (branch `main`; `feature/firebase-integration` is the same)
+## START HERE: state on 2026-12-24 (branch `main`; `feature/firebase-integration` is the same)
 **This part is newer than everything below. Where they differ, trust this part.**
 The POC (2026-12-22) is finished. Next date: final submission, Jan 25-28, 2027.
 
 What we have:
 - **Web app in `web/`** (Next.js static export, React, TypeScript, Tailwind 4, shadcn/ui, Framer Motion, Lucide). All 10 user
-  stories are in it: `Documentation/USER_STORIES.md`. How to install, build and start: `README.md`, "Start the app".
+  stories are in it: `Documentation/USER_STORIES.md`.
+- **Start: double-click `start.cmd`** -> `start.py`: installs missing packages, builds `web/out` if the code is newer than the last build, then runs
+  `live_demo/server.py --open`. Extra words go to the server: `.\start.cmd --fake`. Details: `README.md`, "Start the app".
 - Flow: 4 load cells -> ESP32 (`ESP32/cell_test`) -> USB -> `live_demo/server.py` -> web app, and a copy in Firebase (Firestore).
   The Python server is the ONLY backend. It serves the built files `web/out` under `/app/`. No Next.js server, no Firebase key in `web/`.
+  A second start does not start a second server, it only opens the app.
 - Results: `live_demo/clinic.json` (health data, NEVER commit). `store.py` = patients, results, goals, weeks, cloud copy.
 - Nawar's practice pages (PR #2, `Documentation/PRODUCT.md`) are kept: `live_demo/practice/`, with their own server
   `live_demo/practice_server.py` (this is the `server.py` of the old `main`). Run only one server at a time: same port, same USB cable.
   The Wi-Fi firmware `ESP32/physio_board` also shows these pages; its old pages need `#define BOARD_BENCH`. Our app uses `ESP32/cell_test`.
 - The Firebase key is not in git. `server.py` says where it looks for it.
 
-Menus and addresses (new on 2026-12-23, decided by Yazan; the table with every Go Back is in `README.md`):
-- `/` opens `/app` = Main Menu, only two buttons: Patient Screen, Therapist Screen.
-- Patient Screen: `/app/patient` (choose or add a patient) -> `/app/patient/exercises` (choose an exercise, do it, result).
-- Therapist Screen: `/app/therapist` (only a menu) -> `/app/live-data` (this is `live_demo/index.html`), or `/app/therapist/patients`
-  (Patient List) -> `/app/therapist/patient?id=ID` ("{name}'s Data") -> `/app/summary?patient=ID&date=2026-12-22`.
-- `/therapist`, `/patient`, `/report` open the new pages, so `therapist.html`, `patient.html`, `report.html` in `live_demo` are not used now.
-  `/voice /check /test /game /game3d /3d /stand /cloud-history` = old technical pages, not in the menus. Delete nothing until Yazan says so.
-- Every page except the Main Menu has Go Back with a fixed target (`components/shared/go-back.tsx`), never `history.back()`.
+Pages (decided by Yazan; the table with every address and every Go Back is in `README.md`):
+- Main Menu `/app`: only two buttons, Patient Screen and Therapist Screen.
+- Patient Screen: `/app/patient` ("Who is exercising?") -> `/app/patient/exercises` (the three exercises) -> the same address with `?do=test`, `game` or
+  `voice` (step on, do it, result). The address holds the exercise, so refresh and the Back button of the browser also work.
+- Therapist Screen: `/app/therapist` (only a menu) -> `/app/live-data`, or `/app/therapist/patients` (Patient List) ->
+  `/app/therapist/patient?id=ID` ("{name}'s Data": Results, Plan, Exercises and notes) -> `/app/summary?patient=ID&date=2026-12-22`.
+- Live Data is now a page of the app. The old live page is `/live`. `/voice /check /test /game /game3d /3d /stand /cloud-history` are the other old
+  technical pages, not in the menus. `/therapist`, `/patient`, `/report` open the new pages. Delete nothing until Yazan says so.
 - **Active patient** = who is exercising. One for each server, and results are saved to this patient. It changes only on the Patient Screen, or when
-  the therapist opens the patient screen from "{name}'s Data". That page takes its patient from the address and does not change the active one.
+  the therapist starts an exercise from "{name}'s Data". That page takes its patient from the address and does not change the active one.
+- **Two patient screens open:** only the one that was used last does the exercise (`used` and `other` in `/api/patient-screen`).
 - The list of patients reads Firebase again each time it is opened (`/api/patients`, `cloud_pull` in `server.py`), so all PCs with the same Firebase
   project see the same patients. Before a patient is added, the server first looks in Firebase if the name already exists.
 - The load is in raw HX711 counts. Never write kg: the cells are not calibrated.
 
-Where things are in `web/src`:
-- `app/` the addresses. `components/shared`: `menu`, `go-back`, `patient-list`, `add-patient`, `exercise-list`.
-  `components/therapist/patient-data.tsx` = "{name}'s Data". `components/patient/patient-app.tsx` = the exercises. `components/summary`.
-- `lib/api.ts` all server answers with types. `lib/results.ts` the sentences and limits of the 5 therapist results.
-  `lib/patient-words.ts` the patient's sentences. `lib/levels.ts` difficulty choices (same values as CHOICES in `store.py`).
-- `lib/exercises/` circles, voice, standing: only logic, no screen code. `lib/session.ts` one exercise from "step on" to "saved".
-- `hooks/` live board (`use-board`), all patients (`use-roster`), one patient (`use-patient`), session and therapist commands (`use-session`).
-- `lib/preview.ts` = the "Simulated data" box, only with `--fake`.
-- Next.js here is a new version: read `web/AGENTS.md` before changing the setup.
+Rules for the buttons (new on 2026-12-24, keep them on every page):
+- Top left is always **Go Back** with a fixed target: the page above, from `lib/places.ts`. Never "the last page". It stays there when you scroll.
+  Next to it: a house (Main Menu), or on a wide screen the names of the pages above.
+- Top right, on a phone fixed at the bottom: what you can do on this page. One filled button (`look="main"`) on a screen = the usual next step.
+  The others have only a line around them, small things are underlined (`look="quiet"`).
+- A window (`components/shared/window.tsx`): first the button that does it, then Cancel. A click outside does not lose a text that somebody wrote.
+- Patient: the buttons of an exercise are at the bottom left. After Stop there is Finish in exactly the same place (also on a phone: left half), never a
+  button that starts something.
+- Many people press two or three times. So a new button in the place of the last one works only one second after that press (`one-click.tsx`). A press
+  that comes too early does nothing and does not make this second longer. An automatic browser test must wait this second too.
+- The state of the board is one line under the title, with the same words everywhere (`lib/board-words.ts`). A problem is red, with "What to do" = steps to
+  repair it. Without a server the buttons that need it are off, and Go Back still works.
+- Dangerous or important things ask first: Set zero.
 
-Rules of the app (decided by Yazan, keep them):
+Other rules of the app (decided by Yazan, keep them):
 - Patient screen: one message, big text, no mm, mm/s, Hz or tables. Therapist: sentence first, then number, change, idea, "What is this?", "More details".
 - Compare a patient only with their own results. Sway speed needs about 40 % change to be clear, else "about the same".
 - Never write healthy, sick, abnormal or fall risk. The app gives ideas, the therapist decides. The steadiness score is our own scale.
 - Look: a bubble level. Lime surfaces, one dark green main colour, font Lexend, red only for problems. Colours are in `globals.css`.
+  `short:` (also there) = a small, low window, for example two windows next to each other on a laptop. Pictures are smaller there, so no text is hidden.
 - In the standing test and voice balance the bubble does NOT show the patient's movement: seeing it would change the result.
-- A step off pauses the circles game and voice balance. The standing test starts again (the server stops it). Go Back stops the exercise.
+- A step off pauses the circles game and voice balance. The standing test starts again (the server stops it). Go Back, closing or refreshing the page stops
+  the exercise, and nothing is saved.
+- Names, goals and notes can be in Hebrew or Arabic: put a name in `<bdi>`, so the rest of the line stays in its place.
+- Do not show simulated data to Yazan: start the real server for him. `--fake` is for tests and for changing the look.
 
-Tested with `--fake`: unit tests (`tests/test_server.py` = the addresses), and every button and Go Back in a browser at phone, tablet and laptop size.
-Two PCs with one Firebase: only with a simulated cloud. Real Firebase: only reading was checked (2026-12-23), it works.
-**NOT tested yet:** the new pages with the real board (limits "leaning" and "moving a lot" in `use-board.ts` are guesses), two PCs with the real
-Firebase, real voice sound, a real phone (the server opens only on the same PC).
+Where things are in `web/src`:
+- `app/` = the addresses, one small file each.
+- `components/shared`: `page` (title, line, content), `top-bar` (Go Back and buttons), `menu` (two big buttons), `window`, `board-line` (state of the board,
+  "What to do"), `set-zero`, `patient-list`, `add-patient`, `exercise-list`, `choice` (one of a few), `fold` ("More details"), `told` ("Saved"), `feet`.
+- `components/patient`: `patient-app` (one exercise from start to result), `choose`, `stand-here`, `circles-view`, `facts`.
+- `components/therapist`: `patient-data` = "{name}'s Data" with `results`, `plan`, `history`, `start-window`, `live-panel`. `components/live` = Live Data.
+- `hooks/`: `use-board` (live board, 5 times per second), `use-roster` (all patients), `use-patient` (one patient), `use-session` (the exercise and the
+  commands of the therapist), `use-action` (one change on the server).
+- `lib/places.ts` pages and Go Back. `lib/api.ts` all server answers with types. `lib/session.ts` one exercise from "step on" to "saved".
+  `lib/exercises/` circles, voice, standing: only logic, no screen code. `lib/results.ts` the sentences and limits of the 5 therapist results.
+  `lib/patient-words.ts` the patient's sentences. `lib/levels.ts` difficulty choices (same values as CHOICES in `store.py`).
+- Next.js here is a new version: read `web/AGENTS.md` before changing the setup. Do not run `npm run build` and `npm run types` at the same time.
+
+Tests: see `README.md`. `tests/test_server.py` = addresses, two patient screens, second server. `web/tests/session.test.ts` = start, stop, step off, no connection.
+With `--fake` every button and every Go Back was also pressed in a real browser (Edge) at laptop, half laptop, tablet, phone and small phone size, with double clicks,
+refresh, Back of the browser, long, Hebrew and Arabic names, and with the server stopped. Two PCs with one Firebase: only with a simulated cloud. Real Firebase: only reading was checked.
+**NOT tested yet:** the new pages with the real board (limits "leaning" and "moving a lot" in `use-board.ts` are guesses), saving from the new pages to the
+real Firebase, two PCs with the real Firebase, real voice sound, a real phone (the server opens only on the same PC).
 Known limits: each time the list is opened, all Firestore documents are read (free limit 50,000 reads per day). Two PCs that add the same name while
-both have no internet still make two patients.
+both have no internet still make two patients. A patient cannot be renamed or removed in the app.
 Next: 1. fix the cells (BR = D25 showed FULL SCALE, FR = D27 had a loose contact), 2. test with the real board and a person,
 3. test two PCs with the real Firebase, 4. agree with Nawar which app we show and develop: `web/` or the practice pages.
 
@@ -143,7 +169,7 @@ x = (W/2) * ((FR+BR) - (FL+BL)) / total, y = (L/2) * ((FL+FR) - (BL+BR)) / total
   zero is automatic (taken at start, then slowly follows drift while the board is empty).
   Computes left/right %, front/back %, CoP (mm) and sway. `python server.py --fake`
   runs without a board (simulated person). START IT WITH NOBODY ON THE BOARD.
-- `live_demo/index.html` — the Live Data page, `/app/live-data` (top view with CoP dot, bars, corners, chart).
+- `live_demo/index.html` — the old live page, `/live` (top view with CoP dot, bars, corners, chart). `practice_server.py --bench` also uses it.
 - `live_demo/check.html` — MAIN HEALTH FEATURE (2026-12-15) at /check, PC and phone. Empty board (own zero + own noise)
   -> step on -> eyes open 30 s -> eyes closed 30 s -> step off (zero again). All maths in the page, from raw numbers.
   3 Hz zero-delay low-pass, board noise removed: real = sqrt(v^2 - noise^2). If the zero moved by more than 5 % leg

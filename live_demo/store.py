@@ -138,6 +138,18 @@ class Store:
         with self.lock:
             return sorted((dict(p) for p in self.data["patients"].values()), key=lambda p: p["name"].lower())
 
+    def roster(self, today=None):
+        """The list of patients: name, day of the last exercise ("" = none) and number of exercises in this week."""
+        first = week_start(today or date.today()).isoformat()
+        rows = {p["id"]: {"id": p["id"], "name": p["name"], "last": "", "week": 0} for p in self.patients()}
+        with self.lock:
+            for s in self.data["sessions"].values():
+                row, day = rows.get(s["patient_id"]), s["time"][:10]
+                if row:
+                    row["last"] = max(row["last"], day)
+                    row["week"] += day >= first
+        return list(rows.values())
+
     def patient(self, i):
         with self.lock:
             if i not in self.data["patients"]:

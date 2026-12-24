@@ -1,13 +1,15 @@
-"""Physio-Board live demo (4 load cells).
-Reads the ESP32 on COM3 and shows the board at http://localhost:8765
+"""Physio-Board server (4 load cells).
+Reads the ESP32 over USB and shows the web app at http://localhost:8765
 
-Run:   python server.py          (real board on COM3)
+Run:   double-click start.cmd    (it also installs and builds what is missing)
+or:    python server.py          (the real board)
        python server.py --fake   (no board: simulated person. Nothing is saved, nothing goes to the cloud)
        --port 8770               (another port than 8765)
+       --open                    (also open the app in the browser)
 
 Start at / : the main menu of the web app (folder web). The old and technical pages are in OLD_PAGES.
 """
-import json, math, random, re, sys, threading, time
+import json, math, random, re, socket, sys, threading, time, webbrowser
 from collections import deque
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -29,6 +31,21 @@ def find_port():
 HERE = Path(__file__).parent
 FAKE = "--fake" in sys.argv
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 8765
+
+
+def open_app():
+    if "--open" in sys.argv:
+        webbrowser.open(f"http://localhost:{PORT}")
+
+
+# Only one server can use the board. If it is already running, we only open the app.
+try:
+    socket.create_connection(("127.0.0.1", PORT), 0.5).close()
+    print(f"The server is already running: http://localhost:{PORT}")
+    open_app()
+    sys.exit()
+except OSError:
+    pass                         # nobody answers: we are the first
 
 # ---------- Firebase connection ----------
 FIREBASE_KEY = (
@@ -98,7 +115,8 @@ def cloud_pull(wait=8, new=False):
 
 # ---------- the two screens ----------
 # The therapist screen gives a command, the patient screen asks for it ~2x per second and does it.
-screen = {"seen": 0.0, "live": {}, "command": {"id": int(time.time()), "page": "home", "action": "stop"}}
+# used = when somebody opened this patient screen or chose an exercise on it. Two are open: only the one used last counts.
+screen = {"seen": 0.0, "used": 0, "live": {}, "command": {"id": int(time.time()), "page": "home", "action": "stop"}}
 
 CAL = HERE / "cal.json"          # only stores the board size now
 NAMES = ["FL", "FR", "BL", "BR"]
@@ -421,9 +439,7 @@ class Handler(BaseHTTPRequestHandler):
             self.move(MOVED[u.path] + ("?" + u.query if u.query else ""))
         elif u.path in OLD_PAGES:
             self.send_old(OLD_PAGES[u.path])
-        elif u.path == "/app/live-data":              # live numbers of the board. It must be before /app/
-            self.send((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
-        elif u.path == "/lexend.woff2":               # the font of the app, for the live numbers page
+        elif u.path == "/lexend.woff2":               # the font of the app, for the old live page
             self.send((HERE / "lexend.woff2").read_bytes(), "font/woff2")
         elif u.path == "/app" or u.path.startswith("/app/"):       # the new web app (folder web, after `npm run build`)
             self.send_app(unquote(u.path[5:]))
@@ -440,7 +456,7 @@ class Handler(BaseHTTPRequestHandler):
                                 ("waiting" if db.data["dirty"] else "saved")})
         elif u.path == "/api/patients":               # the list of patients, first brought from Firebase
             cloud = cloud_pull()
-            self.send({"patients": [{"id": p["id"], "name": p["name"]} for p in db.patients()], "cloud": cloud, "fake": FAKE})
+            self.send({"patients": db.roster(), "cloud": cloud, "fake": FAKE})
         elif u.path == "/api/patient":                # ?id=  one patient. &date=2026-12-22: until this day (report)
             try:
                 self.send(db.summary(q.get("id", ""), date.fromisoformat(q["date"]) if "date" in q else None))
@@ -506,16 +522,18 @@ APP_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; chars
 # The app has its own page for these: only one therapist and one patient workflow.
 MOVED = {"/": "/app", "/therapist": "/app/therapist", "/patient": "/app/patient", "/report": "/app/summary"}
 # Not in the menus of the app, but still useful for the team.
-OLD_PAGES = {"/voice": "voice.html", "/check": "check.html", "/test": "test.html", "/game": "game.html", "/game3d": "game3d.html",
+OLD_PAGES = {"/live": "index.html", "/voice": "voice.html", "/check": "check.html", "/test": "test.html", "/game": "game.html", "/game3d": "game3d.html",
              "/3d": "board3d.html", "/stand": "stand.html", "/cloud-history": "cloud_history.html"}
 
 
 def do_api(path, d):
     """All changes come here (POST). Wrong input raises ValueError, and the page shows its text."""
     if path == "/api/patient-screen":                 # the patient screen: "I am open, this is my state"
-        screen["seen"], screen["live"] = time.time(), d.get("live") or {}
-        who = db.active()
-        return {"command": screen["command"], "active": who["id"] if who else ""}
+        who, used = db.active(), d.get("used", 0)
+        other = used < screen["used"] and time.time() - screen["seen"] < 4      # another one was used later and is still open
+        if not other:
+            screen.update(seen=time.time(), used=used, live=d.get("live") or {})
+        return {"command": screen["command"], "active": who["id"] if who else "", "other": other}
     if path == "/api/command":
         if d["page"] not in ("home", "test", "game", "voice") or d["action"] not in ("start", "stop"):
             raise ValueError("Unknown command.")
@@ -548,4 +566,6 @@ if db.cloud:
     threading.Thread(target=cloud_sync, daemon=True).start()
 print(f"Open http://localhost:{PORT}" + ("   (FAKE data)" if FAKE else ""))
 ThreadingHTTPServer.request_queue_size = 64      # a page asks for many files at once; with the usual 5 some could get lost
-ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+open_app()
+server.serve_forever()

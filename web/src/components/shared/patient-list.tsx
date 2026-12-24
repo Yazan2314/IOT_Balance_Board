@@ -1,50 +1,82 @@
 "use client";
 import { useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { Check, ChevronRight, Plus, Search } from "lucide-react";
+import { cn } from "cn";
 import { AddPatient } from "./add-patient";
-import { GoBack } from "./go-back";
-import { LINE, SOLID } from "./told";
+import { BoardHelp } from "./board-line";
+import { Page } from "./page";
+import { FIELD } from "./told";
+import { Button } from "@/components/ui/button";
+import { NO_BOARD } from "@/hooks/use-board";
 import { useRoster } from "@/hooks/use-roster";
+import type { PatientName } from "@/lib/api";
+import { dayShort } from "@/lib/levels";
+import type { Place } from "@/lib/places";
 
-const CLOUD: Record<string, string> = {
-  loading: "Loading the patients from Firebase",
-  saved: "Everyone who uses this Firebase project sees this list.",
-  fake: "Simulated patients. Nothing is saved.",
-  off: "Firebase is not connected. These are the patients saved on this PC.",
-  offline: "No connection. Start the server on this PC: python live_demo/server.py",
+const MANY = 8; // from here on there is a field to find a name
+const FROM: Record<string, string> = { // only for the therapist: where the list comes from
+  saved: "Every PC with the same Firebase project shows this list.",
+  off: "Firebase is not connected. This is the list saved on this PC.",
+  fake: "Example patients. Nothing is saved.",
 };
+type Props = { title: string; way: Place[]; choose?: boolean; onPick: (id: string) => void };
 
-/** All registered patients, for the therapist and for the patient screen. active = a new patient also becomes the one who exercises */
-export function PatientList({ title, back, active, onPick }: { title: string; back: string; active: boolean; onPick: (id: string) => void }) {
-  const { patients, cloud, load, again } = useRoster();
-  const [adding, setAdding] = useState(false);
-  const bad = !["loading", "saved", "fake"].includes(cloud);
+/** All patients. choose = the Patient Screen: a click says who is exercising. For the therapist a click opens the data. */
+export function PatientList({ title, way, choose = false, onPick }: Props) {
+  const { patients, active, cloud, load, again } = useRoster();
+  const [adding, setAdding] = useState(false), [find, setFind] = useState("");
+  const shown = patients?.filter((p) => p.name.toLowerCase().includes(find.trim().toLowerCase())) ?? [];
+  const loading = cloud === "loading", offline = cloud === "offline";
+  const problem = offline ? "The server is not running"
+    : loading || cloud in FROM ? "" : "Firebase does not answer. This is the list saved on this PC.";
+  const info = loading ? "Loading the newest list" : choose ? "" : FROM[cloud];
+
+  const line = (
+    <div className={cn("flex flex-wrap items-center gap-x-5 text-lg", choose ? "min-h-8" : "min-h-12")}>
+      <p role="status" className={problem ? "font-semibold text-alert" : choose ? "" : "text-soft"}>{problem || info}</p>
+      {offline && <BoardHelp board={{ ...NO_BOARD, state: "offline" }} />}
+      {problem && !offline && <Button look="quiet" size="small" onClick={again}>Try again</Button>}
+    </div>
+  );
   return (
-    <main className={`min-h-dvh px-5 py-5 pb-16 md:px-10 ${active ? "bg-level" : ""}`}>
-      <GoBack to={back} className={active ? "hover:bg-level-deep" : ""} />
-      <div className="mx-auto mt-8 grid max-w-5xl gap-8">
-      <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
-        <h1 className="text-5xl leading-none font-semibold tracking-tight md:text-6xl">{title}</h1>
-        <button className={SOLID + " min-h-14 text-xl"} disabled={!patients || cloud === "offline"} onClick={() => setAdding(true)}>Add a new patient</button>
-      </header>
-      <div className="flex min-h-12 flex-wrap items-center gap-4">
-        <p role="status" className={`text-lg ${bad ? "font-semibold text-alert" : active ? "" : "text-soft"}`}>{CLOUD[cloud] ?? "Firebase does not answer. These are the patients saved on this PC."}</p>
-        {bad && cloud !== "off" && <button className={LINE} onClick={again}>Try again</button>}
-      </div>
-      {patients && !patients.length && cloud !== "loading" && <p className="text-2xl font-semibold">No patients yet. Add the first one.</p>}
-      {!!patients?.length && (
-        <ul className="grid gap-2">
-          {patients.map((p) => (
-            <li key={p.id}>
-              <button onClick={() => onPick(p.id)} className={`flex min-h-18 w-full items-center justify-between gap-4 rounded-2xl px-6 text-left text-2xl font-semibold ${active ? "bg-bubble hover:bg-white" : "bg-quiet hover:bg-level"}`}>
-                <bdi className="min-w-0 break-words">{p.name}</bdi><ChevronRight className="size-7 shrink-0 text-pine" aria-hidden="true" />
-              </button>
-            </li>
-          ))}
+    <Page way={way} title={title} lime={choose} line={line}
+      actions={<Button icon={Plus} disabled={!patients || offline} onClick={() => setAdding(true)}>Add a new patient</Button>}>
+      <div className="page-x grid grid-cols-[minmax(0,1fr)] gap-4">
+        {patients && patients.length > MANY && (
+          <label className="relative block max-w-md">
+            <span className="sr-only">Find a name</span><Search className="absolute top-3 left-4 size-6 text-soft" aria-hidden="true" />
+            <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a name" className={FIELD + " pl-13"} />
+          </label>
+        )}
+        {!patients && loading && [1, 2, 3].map((n) => <div key={n} className={cn("h-18 animate-pulse rounded-2xl", choose ? "bg-level-deep" : "bg-quiet")} />)}
+        {patients && !patients.length && !loading && (
+          <div><p className="mb-5 text-2xl">No patients yet.</p><Button look="main" icon={Plus} onClick={() => setAdding(true)}>Add the first patient</Button></div>
+        )}
+        {!!find && !shown.length && <p className="text-2xl">No patient with this name.</p>}
+        <ul className={choose ? "grid gap-2 lg:grid-cols-2 lg:gap-3" : shown.length ? "border-t border-line" : ""}>
+          {shown.map((p) => <li key={p.id}><Row patient={p} choose={choose} now={p.id === active} disabled={offline} onClick={() => onPick(p.id)} /></li>)}
         </ul>
-      )}
-      <AddPatient open={adding} onOpen={setAdding} active={active} load={load} onAdded={onPick} />
       </div>
-    </main>
+      <AddPatient open={adding} onOpen={setAdding} names={patients ?? []} choose={choose} load={load} onAdded={onPick} />
+    </Page>
+  );
+}
+
+type RowProps = { patient: PatientName; choose: boolean; now: boolean; disabled: boolean; onClick: () => void };
+/** One patient, one big button. For the therapist also the last exercise. now = this patient is chosen now */
+function Row({ patient: { name, last, week }, choose, now, disabled, onClick }: RowProps) {
+  const look = choose ? "min-h-18 rounded-2xl bg-bubble px-6 hover:bg-white" : "min-h-20 border-b border-line px-3 hover:bg-quiet";
+  const when = last == null ? "" : last ? "Last exercise: " + dayShort(last) : "No exercises yet"; // null = the list is still loading
+  return (
+    <button type="button" disabled={disabled} onClick={onClick}
+      className={cn("flex w-full items-center gap-x-6 text-left disabled:pointer-events-none disabled:opacity-50", look)}>
+      <span className="min-w-0 flex-1 items-center gap-x-6 py-2 md:flex">
+        <bdi className="block min-w-0 flex-1 text-2xl font-semibold break-words">{name}</bdi>
+        {!choose && <span className="block text-lg text-soft md:w-72">{when}</span>}
+        {!choose && <span className="block text-lg text-soft max-md:hidden md:w-36">{!!week && `${week} this week`}</span>}
+        {choose && now && <span className="flex items-center gap-2 text-lg"><Check className="size-6 text-pine" aria-hidden="true" />Chosen now</span>}
+      </span>
+      <ChevronRight className="size-7 shrink-0 text-pine" aria-hidden="true" />
+    </button>
   );
 }

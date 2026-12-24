@@ -14,21 +14,25 @@ export function BodyFigure({ result, summary }: { result: Result; summary: Summa
     : result.id === "steadiness" ? <Sway now={now} last={last} />
     : result.id === "reach" ? <Reach now={now} last={last} weak={result.weak} />
     : result.id === "control" ? <Zone now={now} last={last} /> : null;
+  const under = { practice: "One pair of feet for each day of this week", sides: "Seen from above, front is up",
+    control: "The ring is full when all the time is in the zone", steadiness: "Dark: this week. Dashed: last week", reach: "Dark: this week. Dashed: last week" }[result.id];
   return (
-    <svg viewBox="0 0 640 460" className="w-full" role="img" aria-label={`${result.say}. ${result.number} ${result.unit}`}>
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.g key={result.id + summary.patient.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
-          {result.id === "practice" ? <Practice days={now.days} /> : (
-            <>
-              <rect x="40" y="92" width="560" height="280" rx="14" className="fill-white" />
-              <g opacity={layer ? 0.32 : 1}><Body weak={result.id === "sides" ? result.weak : ""} /></g>
-              {layer}
-              <text x={MX} y="410" textAnchor="middle" className={label}>{empty ? "No result this week" : result.id === "sides" ? "Seen from above, front is up" : result.id === "control" ? "The ring is full when all the time is in the zone" : "Dark: this week. Dashed: last week"}</text>
-            </>
-          )}
-        </motion.g>
-      </AnimatePresence>
-    </svg>
+    <figure>
+      <svg viewBox="0 52 640 336" className="w-full" role="img" aria-label={`${result.say}. ${result.number} ${result.unit}`}>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.g key={result.id + summary.patient.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
+            {result.id === "practice" ? <Practice days={now.days} /> : (
+              <>
+                <rect x="40" y="92" width="560" height="280" rx="14" className="fill-white" />
+                <g opacity={layer ? 0.32 : 1}><Body weak={result.id === "sides" ? result.weak : ""} /></g>
+                {layer}
+              </>
+            )}
+          </motion.g>
+        </AnimatePresence>
+      </svg>
+      <figcaption className="pb-3 text-center text-lg print:pb-0 print:text-[9pt]">{empty && result.id !== "practice" ? "No result this week" : under}</figcaption>
+    </figure>
   );
 }
 

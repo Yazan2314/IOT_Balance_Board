@@ -3,6 +3,9 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/lexend"; /* in the build, so it works without internet */
 
+/* short: = only in a small, low window. For example two windows next to each other on a laptop */
+@custom-variant short (@media (width < 64rem) and (height < 45rem));
+
 /* The look of the app: a bubble level. Change a colour here and it changes everywhere. */
 @theme {
   --color-level: #dce78a;      /* the liquid: big calm surfaces */
@@ -13,9 +16,13 @@
   --color-ink: #0c2b24;        /* text */
   --color-soft: #48605a;       /* less important text */
   --color-quiet: #eef2e3;      /* the open result */
+  --color-line: #d5dcc4;       /* thin lines, and buttons that are off */
   --color-alert: #b3361f;      /* only for a broken sensor or no connection */
   --font-sans: "Lexend Variable", "Segoe UI", sans-serif;
 }
+/* The same space on the left and on the right of every page. So Go Back never jumps from page to page. */
+:root { --side: clamp(1.25rem, 5vw, 6rem); }
+@utility page-x { padding-inline: var(--side); }
 
 /* The shadcn parts (list, window) use these names. They get our colours, not the default grey look. */
 :root {

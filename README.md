@@ -11,7 +11,8 @@ Key features include real-time CoP tracking, offline data logging with automatic
 - ESP32: source code for the esp side (firmware).
 - Documentation: wiring diagram + basic operating instructions
 - Unit Tests: tests for individual hardware components (input / output devices)
-- live_demo: Python server (reads the board, saves the results), the Live Data page and the old technical pages.
+- start.cmd: double-click it to start everything.
+- live_demo: Python server (reads the board, saves the results, shows the app) and the old technical pages.
 - web: the web app (Next.js, React, TypeScript). The Python server shows the built files.
 - tests: tests of the Python part and of the old pages.
 - Parameters: contains description of parameters and settings that can be modified IN YOUR CODE
@@ -38,45 +39,50 @@ This project is part of ICST - The Interdisciplinary Center for Smart Technologi
 https://icst.cs.technion.ac.il/
 
 ## Start the app
-**Only the first time** (needs internet): install [Python 3](https://www.python.org/) and [Node.js 20 or newer](https://nodejs.org/), then:
-```
-pip install -r requirements.txt
-cd web
-npm install
-npm run build
-cd ..
-```
-**Every time** (no internet needed):
-1. Real board: upload `ESP32/cell_test/cell_test.ino` once, connect the USB cable, and keep **the board empty**.
-2. Run `python live_demo/server.py`. Without a board: `python live_demo/server.py --fake` (simulated person, nothing is saved).
-3. Open http://localhost:8765. This is the main menu:
-   - **Patient Screen**: choose or add a patient, choose an exercise, do it, see the result. The result is saved to this patient.
-   - **Therapist Screen**: *Live Data* (what the board measures now) and *Patient List* (results, plan, goal, notes and summary of each patient).
-4. Two monitors: open a patient in the Patient List and press "Open the patient screen". Put that window on the second monitor.
-   If it shows "Begin", press it once: this turns on the voice.
+**Double-click `start.cmd`.** Nobody may stand on the board while it starts, because the empty board becomes zero.
+It installs and builds what is missing, starts the server and opens the app in the browser (http://localhost:8765).
+Keep its window open. To stop the app, close it.
+- **The first time** it needs internet and two programs: [Python 3](https://www.python.org/) and [Node.js 20 or newer](https://nodejs.org/). It takes a few
+  minutes. Later it takes a few seconds and needs no internet.
+- **After `git pull`** start it again: it sees that the code is newer and builds the app.
+- **The board:** upload `ESP32/cell_test/cell_test.ino` once, then connect the USB cable, with nobody on the board. It can also be connected after the start.
+- **Without a board:** `.\start.cmd --fake` in a terminal shows a simulated person. Nothing is saved and nothing goes to Firebase.
+- If something is wrong with the board, every page says it in red under the title. "What to do" next to it shows the steps to repair it.
 
-After `git pull`, or after a change in `web/`, run `npm install` and `npm run build` in `web/` again.
-
+### The pages
 | Address | Page | Go Back opens |
 |---|---|---|
-| `/` (opens `/app`) | Main Menu | |
-| `/app/patient` | Patient Screen: choose or add a patient | Main Menu |
-| `/app/patient/exercises` | the three exercises, the live movement, the result | the patients (from an exercise or a result: the three exercises) |
+| `/` (opens `/app`) | Main Menu: Patient Screen, Therapist Screen | |
+| `/app/patient` | "Who is exercising?": choose or add a patient | Main Menu |
+| `/app/patient/exercises` | the three exercises of this patient | "Who is exercising?" |
+| `/app/patient/exercises?do=test` (or `game`, `voice`) | one exercise: step on, do it, result | the three exercises |
 | `/app/therapist` | Therapist Screen: Live Data, Patient List | Main Menu |
-| `/app/live-data` | live numbers of the 4 sensors | Therapist Screen |
-| `/app/therapist/patients` | Patient List | Therapist Screen |
-| `/app/therapist/patient?id=ID` | "{name}'s Data": 5 results, plan, goal, exercises, notes | Patient List |
-| `/app/summary?patient=ID&date=DAY` | summary of one day, to print or copy | the data of this patient |
+| `/app/live-data` | what the board measures now: legs, front and back, load, centre of pressure, sway, the four sensors | Therapist Screen |
+| `/app/therapist/patients` | Patient List: open or add a patient | Therapist Screen |
+| `/app/therapist/patient?id=ID` | "{name}'s Data": Results, Plan, Exercises and notes | Patient List |
+| `/app/summary?patient=ID&date=DAY` | summary of one day, to print or copy | the exercises and notes of this patient |
 
-Old addresses: `/therapist`, `/patient` and `/report` open the new pages. `/voice`, `/check`, `/test`, `/game`, `/game3d`, `/3d`, `/stand` and
+**Two screens, for the therapist and the patient:** open a patient in the Patient List, press "Start an exercise", then "Only open the patient screen". Put the new window on a second
+monitor, or next to the first window. From now on the therapist starts and stops the exercises from the first window. If the new window shows "Begin", press it once: this turns on the voice.
+
+**Where the buttons are, the same on every page:**
+- Top left: **Go Back**. It always opens the page above, never "the last page". A small house next to it (or the names of the pages) opens the Main Menu.
+- Top right, on a phone at the bottom: what you can do on this page.
+- One filled button = the usual next step. The other buttons have only a line around them. Small things are underlined text.
+- In a window: first the button that does it, then Cancel.
+- Patient, in an exercise: one big button at the bottom left. After Stop there is Finish in the same place, never a button that starts something.
+- Pressing two or three times is safe: a new button in the place of the last one works only after one second.
+
+**Old pages:** `/therapist`, `/patient` and `/report` open the new pages. `/live`, `/voice`, `/check`, `/test`, `/game`, `/game3d`, `/3d`, `/stand` and
 `/cloud-history` are old technical pages. They still work, but they are not in the menus.
 
 **The same patients on every PC:** the list of patients is read from Firebase each time it is opened. Every PC with the key of the same Firebase
 project sees the same patients and results. Without internet the app shows the patients saved on this PC and says so.
 
-**Change the app:** run the server with `--fake`, then `npm run dev` in `web/`, and open http://localhost:3000/app.
+### Change the app
+Run `.\start.cmd --fake`, then `npm run dev` in `web/`, and open http://localhost:3000/app.
 Where things are: `web/src/app` (addresses), `web/src/components` (screens), `web/src/lib` (words, limits, exercises, server API),
-`web/src/hooks` (live board, patient, session). Colours and font: `web/src/app/globals.css`.
+`web/src/hooks` (live board, patient, session). The pages and their Go Back: `web/src/lib/places.ts`. Colours and font: `web/src/app/globals.css`.
 
 **Tests** (no board, no internet): `python -m unittest discover -s tests`, `node --test tests/cues.test.js tests/words.test.js tests/practice.test.js`,
 and in `web/`: `npm test`, `npm run types`, `npm run lint`.

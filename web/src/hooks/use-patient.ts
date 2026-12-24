@@ -16,7 +16,10 @@ export function usePatient(ms = 1500, id?: string) {
       const state = await get<ServerState>("/api/state");
       const who = id ?? state.active;
       let one: Summary | null = null, wrong = "";
-      if (who) one = await get<Summary>("/api/patient?id=" + encodeURIComponent(who)).catch((e) => { if (e instanceof TypeError) throw e; wrong = e.message; return null; }); // TypeError = no connection
+      if (who) {
+        try { one = await get<Summary>("/api/patient?id=" + encodeURIComponent(who)); }
+        catch (e) { if (e instanceof TypeError) throw e; wrong = (e as Error).message; } // TypeError = no connection
+      }
       if (mine !== asked.current) return; // a newer question is on the way: ignore this old answer
       setProblem(wrong);
       setServer((old) => same(old, state));

@@ -42,6 +42,15 @@ class StoreTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.s.add_patient(bad)
 
+    def test_list_of_patients(self):
+        db = store.Store()
+        a, b = db.add_patient("Zoe")["id"], db.add_patient("adam")["id"]
+        for when in ("2026-12-14 10:00", "2026-12-22 10:00", "2026-12-20 10:00"):       # Dec 20 is a Sunday: a new week
+            db.add_session(a, "test", {"steadiness": 70}, when=when)
+        db.add_session("", "test", {"steadiness": 70})                                  # a result of nobody
+        self.assertEqual(db.roster(date(2026, 12, 24)), [{"id": b, "name": "adam", "last": "", "week": 0},
+                                                         {"id": a, "name": "Zoe", "last": "2026-12-22", "week": 2}])
+
     def test_steadiness_score(self):
         self.assertEqual([store.steadiness(v) for v in (3, 5, 15, 55, 90)], [100, 100, 80, 0, 0])
 
